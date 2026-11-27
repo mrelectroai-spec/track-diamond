@@ -231,8 +231,11 @@ const LEVELS = [
   { cups:6, moves:22, speedStart:240, speedEnd:100, fakes:0.33, twoGems:true,  tier:3 }
 ];
 
+/* =====================================================================
+   محرك المؤثرات الصوتية فقط (بدون موسيقى أو ألحان — نبض قلب ومؤثرات حركة)
+   ===================================================================== */
 const AUDIO = (() => {
-  const A = { ctx:null, master:null, speaker:null, music:null, recDest:null, noise:null, muted:false };
+  const A = { ctx:null, master:null, speaker:null, pulseOut:null, recDest:null, noise:null, muted:false };
 
   A.init = () => {
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -246,7 +249,7 @@ const AUDIO = (() => {
       A.recDest = ctx.createMediaStreamDestination();
       A.master.connect(A.recDest);
     }
-    A.music = ctx.createGain(); A.music.gain.value = 0.55; A.music.connect(A.master);
+    A.pulseOut = ctx.createGain(); A.pulseOut.gain.value = 0.65; A.pulseOut.connect(A.master);
     A.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = A.noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -285,75 +288,68 @@ const AUDIO = (() => {
     s.start(t, Math.random() * 1.5); s.stop(t + dur + 0.05);
   };
 
+  // صوت انزلاق/حركة الكوب
   A.whoosh = ms => {
     const dur = Math.max(0.08, Math.min(0.28, ms / 1000));
-    A.noiseHit({ type:'bandpass', f1:450, f2:3200, dur, vol:0.26, q:1.4 });
-    A.tone(2100, 0.025, { type:'square', vol:0.05 });
+    A.noiseHit({ type:'bandpass', f1:450, f2:3200, dur, vol:0.28, q:1.4 });
+    A.noiseHit({ type:'highpass', f1:2500, dur:0.03, vol:0.08 });
   };
-  A.lift  = () => A.tone(420, 0.16, { type:'triangle', vol:0.22, slide:900 });
-  A.drop  = () => A.tone(300, 0.12, { type:'triangle', vol:0.2, slide:140 });
-  A.pop   = () => A.tone(660, 0.09, { type:'sine', vol:0.16, slide:990 });
-  A.beep  = last => A.tone(last ? 1320 : 880, last ? 0.35 : 0.16, { type:'sine', vol:0.38 });
+  // صوت رفع الكوب وإنزاله
+  A.lift  = () => A.noiseHit({ type:'bandpass', f1:300, f2:1200, dur:0.16, vol:0.24, q:1.2 });
+  A.drop  = () => A.noiseHit({ type:'lowpass', f1:500, f2:120, dur:0.14, vol:0.32, q:1.5 });
+  // صوت ظهور الرقم (نقرة خفيفة)
+  A.pop   = () => A.noiseHit({ type:'bandpass', f1:1400, f2:2200, dur:0.05, vol:0.22, q:3 });
+  // صوت نقرة العد التنازلي
+  A.beep  = last => {
+    if (last) {
+      A.noiseHit({ type:'bandpass', f1:1200, f2:3500, dur:0.25, vol:0.35, q:2 });
+    } else {
+      A.noiseHit({ type:'bandpass', f1:1800, f2:1500, dur:0.06, vol:0.32, q:4 });
+    }
+  };
+  // صوت الكشف والفوز (بريق هوائي وتصفيق خفيف بدون ألحان موسيقية)
   A.chime = () => {
     if (!A.ctx) return;
     const t = A.ctx.currentTime;
-    [1046.5, 1318.5, 1568, 2093].forEach((f, i) => {
-      A.tone(f, 0.6, { type:'triangle', vol:0.24, at:t + i * 0.08 });
-      A.tone(f * 2, 0.35, { type:'sine', vol:0.05, at:t + i * 0.08 });
-    });
-    [523.25, 659.25, 783.99].forEach(f => A.tone(f, 1.4, { type:'triangle', vol:0.12, at:t + 0.32, attack:0.03 }));
-    A.noiseHit({ at:t + 0.3, dur:0.9, type:'highpass', f1:6000, vol:0.06 });
+    A.noiseHit({ at:t, dur:0.35, type:'bandpass', f1:800, f2:4500, vol:0.32, q:1.2 });
+    for (let i = 0; i < 6; i++) {
+      A.noiseHit({ at:t + 0.08 + i * 0.09, dur:0.07, type:'bandpass', f1:1200, f2:2400, vol:0.22 - i * 0.02, q:1.5 });
+    }
   };
+  // صوت الخطأ (اهتزاز منخفض غير موسيقي)
   A.wrong = () => {
-    A.tone(240, 0.45, { type:'sawtooth', vol:0.15, slide:110 });
-    A.tone(180, 0.5, { type:'square', vol:0.06, slide:90 });
+    A.noiseHit({ type:'lowpass', f1:320, f2:90, dur:0.42, vol:0.38, q:2 });
   };
 
-  A.kick = (t, v) => {
+  // صوت نبض القلب الطبيعي (لَب - دَب)
+  A.heartbeat = (t, v) => {
     const o = A.ctx.createOscillator(), g = A.ctx.createGain();
     o.type = 'sine';
-    o.frequency.setValueAtTime(140, t);
-    o.frequency.exponentialRampToValueAtTime(42, t + 0.14);
+    o.frequency.setValueAtTime(115, t);
+    o.frequency.exponentialRampToValueAtTime(38, t + 0.14);
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.85 * v, t + 0.004);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
-    o.connect(g); g.connect(A.music); o.start(t); o.stop(t + 0.35);
+    g.gain.exponentialRampToValueAtTime(0.95 * v, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+    o.connect(g); g.connect(A.pulseOut); o.start(t); o.stop(t + 0.32);
   };
-  A.bass = (t, freq, dur, intensity) => {
-    const o = A.ctx.createOscillator(), f = A.ctx.createBiquadFilter(), g = A.ctx.createGain();
-    o.type = 'sawtooth'; o.frequency.setValueAtTime(freq, t);
-    f.type = 'lowpass'; f.Q.value = 7;
-    f.frequency.setValueAtTime(220 + intensity * 1500, t);
-    f.frequency.exponentialRampToValueAtTime(110, t + dur);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.2, t + 0.008);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(f); f.connect(g); g.connect(A.music); o.start(t); o.stop(t + dur + 0.05);
-  };
-  A.hat = (t, v) => A.noiseHit({ at:t, dur:0.045, type:'highpass', f1:7500, vol:v, out:A.music });
+  A.tick = (t, v) => A.noiseHit({ at:t, dur:0.035, type:'bandpass', f1:2400, f2:2000, vol:v, q:3, out:A.pulseOut });
 
   return A;
 })();
 
-const MUSIC = (() => {
-  const M = { on:false, intensity:0, step:0, next:0, timer:null, drone:null, riser:null };
-  const PATTERN = [0, 0, 0, 3, 0, 0, 7, 6];
+/* =====================================================================
+   مؤثر نبض القلب والتوتر الصوتي (SFX Only — بدون موسيقى)
+   ===================================================================== */
+const SFX_LOOP = (() => {
+  const M = { on:false, intensity:0, step:0, next:0, timer:null, riser:null };
 
-  M.bpm = () => 82 + M.intensity * 78;
+  M.bpm = () => 78 + M.intensity * 76;
 
   M.start = (intensity = 0.1) => {
     const A = AUDIO; if (!A.ctx) return;
     M.stop(true);
     M.on = true; M.intensity = intensity; M.step = 0;
     M.next = A.ctx.currentTime + 0.06;
-    const t = A.ctx.currentTime;
-    const f = A.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 200; f.Q.value = 3;
-    const g = A.ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.09, t + 0.8);
-    const o1 = A.ctx.createOscillator(), o2 = A.ctx.createOscillator();
-    o1.type = o2.type = 'sawtooth'; o1.frequency.value = 55; o2.frequency.value = 55.6;
-    o1.connect(f); o2.connect(f); f.connect(g); g.connect(A.music);
-    o1.start(t); o2.start(t);
-    M.drone = { o1, o2, f, g };
     M.timer = setInterval(M.schedule, 25);
     M.schedule();
   };
@@ -362,15 +358,12 @@ const MUSIC = (() => {
     const A = AUDIO; if (!M.on || !A.ctx) return;
     while (M.next < A.ctx.currentTime + 0.15){
       const stepDur = 60 / M.bpm() / 2;
-      const s = M.step, t = M.next, b = s % 8, I = M.intensity;
-      if (s % 4 === 0) A.kick(t, 1);
-      else if (s % 4 === 1) A.kick(t, 0.55);
-      if (I > 0.15) A.bass(t, 55 * Math.pow(2, PATTERN[b] / 12), stepDur * 0.9, I);
-      if (I > 0.45) A.hat(t, 0.03 + I * 0.05);
-      if (I > 0.8)  A.hat(t + stepDur / 2, 0.035);
+      const s = M.step, t = M.next, I = M.intensity;
+      if (s % 4 === 0) A.heartbeat(t, 1);           // نبضة القلب الأولى: لَب
+      else if (s % 4 === 1) A.heartbeat(t, 0.55);   // نبضة القلب الثانية: دَب
+      if (I > 0.45) A.tick(t, 0.06 + I * 0.08);     // تكتكة ساعة خفيفة مع تسارع اللعب
       M.next += stepDur; M.step++;
     }
-    if (M.drone) M.drone.f.frequency.setTargetAtTime(200 + M.intensity * 900, A.ctx.currentTime, 0.2);
   };
 
   M.set = v => { M.intensity = Math.max(0, Math.min(1, v)); };
@@ -380,9 +373,9 @@ const MUSIC = (() => {
     const t = A.ctx.currentTime;
     const s = A.ctx.createBufferSource(); s.buffer = A.noise; s.loop = true;
     const f = A.ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 2;
-    f.frequency.setValueAtTime(300, t); f.frequency.exponentialRampToValueAtTime(5000, t + sec);
-    const g = A.ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.18, t + sec);
-    s.connect(f); f.connect(g); g.connect(A.music); s.start(t);
+    f.frequency.setValueAtTime(300, t); f.frequency.exponentialRampToValueAtTime(4200, t + sec);
+    const g = A.ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16, t + sec);
+    s.connect(f); f.connect(g); g.connect(A.pulseOut); s.start(t);
     M.riser.node = { s, g };
   };
 
@@ -391,10 +384,6 @@ const MUSIC = (() => {
     M.on = false; clearInterval(M.timer); M.timer = null;
     if (!A.ctx) return;
     const t = A.ctx.currentTime, fade = instant ? 0.02 : 0.15;
-    if (M.drone){
-      const d = M.drone; d.g.gain.cancelScheduledValues(t); d.g.gain.setTargetAtTime(0.0001, t, fade / 3);
-      d.o1.stop(t + fade + 0.1); d.o2.stop(t + fade + 0.1); M.drone = null;
-    }
     if (M.riser.node){
       const r = M.riser.node; r.g.gain.cancelScheduledValues(t); r.g.gain.setTargetAtTime(0.0001, t, fade / 3);
       r.s.stop(t + fade + 0.1); M.riser.node = null;
@@ -768,7 +757,7 @@ function randomPair(n){
 async function shuffle(lv){
   for (let i = 0; i < lv.moves; i++){
     const k = lv.moves > 1 ? i / (lv.moves - 1) : 1;
-    MUSIC.set(0.3 + 0.6 * k);
+    SFX_LOOP.set(0.3 + 0.6 * k);
     const ms = lerp(lv.speedStart, lv.speedEnd, k * k);
     const [a, b] = randomPair(lv.cups);
     await swapSlots(a, b, ms);
@@ -814,7 +803,7 @@ async function runRound(auto){
     S.cups[decoyCup].gem = '💎';
   } else S.cups[targetCup].gem = '💎';
 
-  MUSIC.start(0.1);
+  SFX_LOOP.start(0.1);
 
   await sleep(400);
   AUDIO.lift(); liftAll(true);
@@ -822,7 +811,7 @@ async function runRound(auto){
   await sleep(CONFIG.memorizeMs);
 
   AUDIO.drop(); liftAll(false);
-  MUSIC.set(0.22);
+  SFX_LOOP.set(0.22);
   await sleep(500);
   S.sub = TEXT.watch;
   await sleep(550);
@@ -840,7 +829,7 @@ async function runRound(auto){
 async function autoQuestion(lv){
   S.q1 = TEXT.qVideo1; S.q2 = TEXT.qVideo2.replace('{n}', lv.cups);
   S.timer = 1; fadeTo('q', 1);
-  MUSIC.set(1); MUSIC.riser(CONFIG.thinkTimeMs / 1000);
+  SFX_LOOP.set(1); SFX_LOOP.riser(CONFIG.thinkTimeMs / 1000);
   const total = CONFIG.thinkTimeMs;
   let lastSec = 99;
   await tween(total, t => {
@@ -853,7 +842,7 @@ async function autoQuestion(lv){
     }
   });
   S.count = ''; fadeTo('q', 0);
-  MUSIC.stop();
+  SFX_LOOP.stop();
   await reveal(true);
   await sleep(CONFIG.endHoldMs);
   running = false;
@@ -878,7 +867,7 @@ async function reveal(celebrate){
 function playQuestion(lv){
   S.q1 = TEXT.qPlay1; S.q2 = TEXT.qPlay2.replace('{gem}', lv.twoGems ? '👑' : '💎');
   S.timer = -1; fadeTo('q', 1);
-  MUSIC.set(0.6);
+  SFX_LOOP.set(0.6);
   S.pickable = true;
 }
 
@@ -886,7 +875,7 @@ async function onPick(id){
   if (!S.pickable) return;
   S.pickable = false;
   fadeTo('q', 0);
-  MUSIC.stop();
+  SFX_LOOP.stop();
   AUDIO.lift(); liftCup(id, true);
   const n = S.slotOf[targetCup] + 1;
   const isLast = levelIdx === LEVELS.length - 1;
@@ -928,9 +917,6 @@ cv.addEventListener('pointerdown', e => {
   }
 });
 
-/* =====================================================================
-   N) تصدير الفيديو — إجبار صيغة WebM مع إصلاح المدة الزمنية
-   ===================================================================== */
 function pickMime(){
   if (!window.MediaRecorder) return null;
   const list = [
@@ -1079,7 +1065,7 @@ function showPlayEnd(won){
 
 function enterStudio(on){
   studio = on;
-  MUSIC.stop(true);
+  SFX_LOOP.stop(true);
   updateTopbar(); renderGrids();
   if (studio){ idleScene(); setStudioUI(true); $('afterRow').style.display = lastVideo ? '' : 'none'; }
   else showPlayStart();
