@@ -1,20 +1,22 @@
 <!DOCTYPE html>
 <!--
-  ============================================================
-   TRACK THE DIAMOND 💎 — Viral Shell Game (Shorts / TikTok)
-  ============================================================
-   ملف واحد: HTML + CSS + JavaScript
-   - وضع التصوير (VIDEO): شاشة نظيفة + Hook + عد تنازلي 4.5 ثانية + كشف تلقائي
-   - وضع اللعب (PLAY): المستخدم يضغط على الكوب الصحيح
-   - 10 مستويات قابلة للتعديل من مصفوفة LEVELS
-   - أصوات Web Audio API بدون ملفات MP3
-   - جاهز لـ GitHub Pages و Android WebView
+  =====================================================================
+   TRACK THE DIAMOND 💎 — Shorts Video Machine + Interactive Game
+  =====================================================================
+   ملف واحد (HTML + CSS + JS) — جاهز لـ GitHub Pages و Android WebView
+
+   🎮 الزوار (الرابط العادي)       → وضع اللعب التفاعلي فقط
+   🎬 صانع المحتوى (?studio=1)     → وضع الاستوديو + زر 📥 EXPORT READY VIDEO
+      (أو اضغط 3 مرات بسرعة على الزاوية العليا اليسرى من الشاشة)
+
+   كل الرسم داخل <canvas> بدقة 1080x1920 → يُسجَّل مباشرة كفيديو
+   مع الموسيقى والمؤثرات (MediaRecorder + Web Audio API)، بدون ملفات خارجية.
 
    🔧 للتعديل السريع:
-     • النصوص  → كائن TEXT
-     • المستويات → مصفوفة LEVELS
-     • الإعدادات العامة → كائن CONFIG
-  ============================================================
+     • الإعدادات العامة   → CONFIG
+     • النصوص والهوكات     → TEXT و HOOKS
+     • المستويات           → LEVELS
+  =====================================================================
 -->
 <html lang="en">
 <head>
@@ -23,1150 +25,1249 @@
 <meta name="theme-color" content="#080C14">
 <meta name="description" content="98% FAIL THIS! Track the diamond 💎 — can you beat all 10 levels?">
 <meta property="og:title" content="98% FAIL THIS! Track The Diamond 💎">
-<meta property="og:description" content="Can you beat all 10 levels? Play free on your phone.">
+<meta property="og:description" content="Can you beat level 10? Play free on your phone.">
 <title>Track The Diamond 💎 | 98% FAIL THIS!</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;800;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800;900&display=swap" rel="stylesheet">
 
 <style>
 /* =========================================================
-   1) الألوان والمتغيرات العامة
-   --u  = 1% من عرض المسرح   |   --h = 1% من ارتفاع المسرح
-   (تُحسب تلقائياً بالجافاسكربت عند تغيير حجم الشاشة)
+   1) المتغيرات العامة — --u = 1% من عرض اللعبة على الشاشة
    ========================================================= */
 :root{
-  --bg:#080C14;
-  --bg2:#0D1424;
-  --neon:#00F5D4;
-  --sky:#38BDF8;
-  --gold:#FFD166;
-  --red:#FF4D6D;
-  --green:#22E58B;
-  --white:#F5FAFF;
-  --u:4px;
-  --h:8px;
-  --sw:400px;
-  --sh:711px;
+  --bg:#080C14; --neon:#00F5D4; --sky:#38BDF8; --gold:#FFD166; --red:#FF4D6D; --white:#F5FAFF;
+  --cw:405px; --ch:720px; --u:4.05px;
 }
-
 *{box-sizing:border-box;margin:0;padding:0}
-
 html,body{
-  width:100%;height:100%;
-  overflow:hidden;                 /* بدون أي شريط تمرير */
-  overscroll-behavior:none;
-  background:var(--bg);
-  touch-action:manipulation;
-  -webkit-user-select:none;user-select:none;
+  width:100%;height:100%;overflow:hidden;overscroll-behavior:none;
+  background:var(--bg);color:var(--white);
+  font-family:'Montserrat','Segoe UI',system-ui,-apple-system,sans-serif;
+  touch-action:manipulation;-webkit-user-select:none;user-select:none;
   -webkit-tap-highlight-color:transparent;
 }
-body{
-  display:flex;align-items:center;justify-content:center;
-  font-family:'Montserrat','Segoe UI',system-ui,-apple-system,sans-serif;
-  color:var(--white);
-}
+body{display:flex;align-items:center;justify-content:center}
 
 /* =========================================================
-   2) المسرح (Stage) بقياس الهاتف الطولي 9:16
+   2) الكانفاس (1080x1920 داخلياً) + طبقة الأزرار فوقه
+   الأزرار عناصر HTML وليست داخل الكانفاس ← لا تظهر في الفيديو المصدَّر
    ========================================================= */
-#stage{
-  position:relative;
-  width:var(--sw);height:var(--sh);
-  overflow:hidden;
-  background:
-    radial-gradient(ellipse 80% 45% at 50% 45%, rgba(56,189,248,.13), transparent 70%),
-    radial-gradient(ellipse 70% 30% at 50% 100%, rgba(0,245,212,.10), transparent 70%),
-    linear-gradient(180deg, #080C14 0%, #0A1120 55%, #080C14 100%);
-}
-/* شبكة خلفية خفيفة لإحساس "تقني" */
-#stage::before{
-  content:"";position:absolute;inset:0;pointer-events:none;
-  background-image:
-    linear-gradient(rgba(56,189,248,.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(56,189,248,.05) 1px, transparent 1px);
-  background-size:calc(var(--u)*8) calc(var(--u)*8);
-  mask-image:radial-gradient(ellipse at 50% 45%, #000 30%, transparent 75%);
-  -webkit-mask-image:radial-gradient(ellipse at 50% 45%, #000 30%, transparent 75%);
-}
-/* "طاولة" نيون تحت الأكواب */
-#table{
-  position:absolute;left:4%;right:4%;
-  height:calc(var(--u)*1);
-  border-radius:99px;
-  background:linear-gradient(90deg, transparent, var(--neon), var(--sky), var(--neon), transparent);
-  box-shadow:0 0 calc(var(--u)*4) var(--neon);
-  opacity:.55;
-}
+#wrap{position:relative;width:var(--cw);height:var(--ch)}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+#ui{position:absolute;inset:0;pointer-events:none;z-index:5}
+#ui > *{pointer-events:auto}
 
-/* =========================================================
-   3) الشريط العلوي (أزرار صغيرة)
-   ========================================================= */
+/* الشريط العلوي */
 #topbar{
-  position:absolute;top:calc(var(--h)*1.6);left:calc(var(--u)*3);right:calc(var(--u)*3);
-  display:flex;align-items:center;justify-content:space-between;gap:calc(var(--u)*2);
-  z-index:40;transition:opacity .3s;
+  position:absolute;top:calc(var(--u)*2.5);left:calc(var(--u)*3);right:calc(var(--u)*3);
+  display:flex;justify-content:space-between;align-items:center;pointer-events:none;
+  transition:opacity .3s;
 }
-#topbar.hidden{opacity:0;pointer-events:none}
-.tb-group{display:flex;gap:calc(var(--u)*1.6);align-items:center}
+#topbar > div{display:flex;gap:calc(var(--u)*1.6);pointer-events:auto}
+#topbar.hidden{opacity:0}
+#topbar.hidden > div{pointer-events:none}
 .chip{
-  font-family:inherit;font-weight:800;
-  font-size:calc(var(--u)*3.1);
-  color:var(--white);
-  background:rgba(13,20,36,.85);
-  border:1.5px solid rgba(56,189,248,.45);
-  border-radius:99px;
-  padding:calc(var(--u)*1.6) calc(var(--u)*3);
-  cursor:pointer;white-space:nowrap;
-  box-shadow:0 0 calc(var(--u)*2) rgba(56,189,248,.2);
+  font-family:inherit;font-weight:800;font-size:calc(var(--u)*3.2);color:var(--white);
+  background:rgba(13,20,36,.85);border:1.5px solid rgba(56,189,248,.45);border-radius:99px;
+  padding:calc(var(--u)*1.5) calc(var(--u)*2.6);cursor:pointer;white-space:nowrap;
 }
-.chip.icon{padding:calc(var(--u)*1.6) calc(var(--u)*2.4)}
 .chip:active{transform:scale(.94)}
-.chip:disabled{opacity:.4;pointer-events:none}
-#modeBtn{border-color:var(--neon);color:var(--neon)}
 #scoreChip{border-color:var(--gold);color:var(--gold);cursor:default}
 
-/* =========================================================
-   4) النصوص الكبيرة: Hook + مستوى + حالة
-   ========================================================= */
-#hook{
-  position:absolute;top:calc(var(--h)*8.5);left:0;right:0;
-  text-align:center;padding:0 calc(var(--u)*4);
-  font-weight:900;line-height:1.12;
-  opacity:0;transform:translateY(-10px) scale(.96);
-  transition:opacity .4s, transform .4s;
-  z-index:10;
-}
-#hook.show{opacity:1;transform:none}
-#hook .l1{
-  display:block;font-size:calc(var(--u)*10);
-  color:var(--gold);
-  text-shadow:0 0 calc(var(--u)*3) rgba(255,209,102,.55), 0 calc(var(--u)*.6) 0 #000;
-  animation:pulse 1.2s ease-in-out infinite;
-}
-#hook .l2{
-  display:block;margin-top:calc(var(--u)*1.5);font-size:calc(var(--u)*6.6);
-  color:var(--white);
-  text-shadow:0 0 calc(var(--u)*3) rgba(0,245,212,.6), 0 calc(var(--u)*.5) 0 #000;
-}
-@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
+/* المنطقة السرية لفتح الاستوديو (3 ضغطات) */
+#secret{position:absolute;left:0;top:0;width:14%;height:7%;background:transparent;z-index:9}
 
-#lvTag{
-  position:absolute;top:calc(var(--h)*23.5);left:50%;
-  transform:translateX(-50%);
-  font-weight:800;font-size:calc(var(--u)*3.6);letter-spacing:.08em;
-  padding:calc(var(--u)*1.2) calc(var(--u)*3.4);
-  border-radius:99px;border:1.5px solid var(--sky);
-  color:var(--sky);background:rgba(56,189,248,.08);
-  white-space:nowrap;opacity:0;transition:opacity .3s;z-index:10;
-}
-#lvTag.show{opacity:1}
-#lvTag.impossible{border-color:var(--red);color:var(--red);background:rgba(255,77,109,.1);
-  box-shadow:0 0 calc(var(--u)*3) rgba(255,77,109,.35)}
-
-#sub{
-  position:absolute;top:calc(var(--h)*29);left:0;right:0;text-align:center;
-  font-weight:800;font-size:calc(var(--u)*5.2);
-  color:var(--neon);text-shadow:0 0 calc(var(--u)*2.5) rgba(0,245,212,.6);
-  opacity:0;transition:opacity .3s;z-index:10;padding:0 calc(var(--u)*4);
-}
-#sub.show{opacity:1}
-
-/* =========================================================
-   5) الأكواب والجواهر
-   ========================================================= */
-.unit{
-  position:absolute;left:0;top:0;
-  will-change:transform;z-index:5;
-}
-.unit .gem{
-  position:absolute;left:50%;bottom:6%;
-  transform:translateX(-50%) scale(.6);
-  line-height:1;opacity:0;
-  transition:opacity .25s, transform .35s cubic-bezier(.2,.9,.3,1.4);
-  filter:drop-shadow(0 0 8px rgba(56,189,248,.9));
-  pointer-events:none;
-}
-.unit .gem.gold{filter:drop-shadow(0 0 10px rgba(255,209,102,1))}
-.unit.up .gem{opacity:1;transform:translateX(-50%) scale(1)}
-.unit .cup{
-  position:absolute;inset:0;
-  transition:transform .38s cubic-bezier(.2,.9,.3,1.25), filter .3s;
-  filter:drop-shadow(0 0 7px rgba(0,245,212,.55));
-  cursor:default;
-}
-.unit .cup svg{width:100%;height:100%;display:block;overflow:visible}
-.unit.up .cup{transform:translateY(-78%)}
-.unit.win .cup{filter:drop-shadow(0 0 14px rgba(255,209,102,1)) drop-shadow(0 0 4px #fff)}
-.unit.lose .cup{filter:drop-shadow(0 0 14px rgba(255,77,109,1))}
-.unit.shake{animation:shake .45s}
-@keyframes shake{
-  0%,100%{margin-left:0}20%{margin-left:-8px}40%{margin-left:8px}60%{margin-left:-6px}80%{margin-left:6px}
-}
-/* وضع الاختيار في اللعب التفاعلي */
-#stage.pickable .unit .cup{cursor:pointer;animation:bob 1.3s ease-in-out infinite}
-#stage.pickable .unit:nth-child(odd) .cup{animation-delay:.2s}
-@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4%)}}
-
-/* أرقام الأكواب 1, 2, 3 ... */
-.snum{
-  position:absolute;transform:translate(-50%,0) scale(.3);
-  font-weight:900;font-size:calc(var(--u)*8);
-  width:calc(var(--u)*12);height:calc(var(--u)*12);
-  display:flex;align-items:center;justify-content:center;
-  border-radius:50%;
-  color:var(--bg);background:var(--neon);
-  box-shadow:0 0 calc(var(--u)*4) var(--neon);
-  opacity:0;transition:opacity .25s, transform .4s cubic-bezier(.2,.9,.3,1.5);
-  z-index:6;pointer-events:none;
-}
-.snum.show{opacity:1;transform:translate(-50%,0) scale(1)}
-.snum.right{background:var(--gold);box-shadow:0 0 calc(var(--u)*5) var(--gold)}
-
-/* =========================================================
-   6) السؤال + مؤقت التفكير
-   ========================================================= */
-#question{
-  position:absolute;left:0;right:0;top:calc(var(--h)*68);
-  text-align:center;padding:0 calc(var(--u)*5);
-  opacity:0;transform:translateY(12px);transition:opacity .3s, transform .3s;z-index:10;
-}
-#question.show{opacity:1;transform:none}
-#qText{
-  font-weight:900;font-size:calc(var(--u)*6.8);line-height:1.15;
-  color:var(--white);text-shadow:0 0 calc(var(--u)*3) rgba(56,189,248,.7);
-}
-#qText .accent{color:var(--neon)}
-#timer{
-  margin:calc(var(--u)*4) auto 0;width:80%;height:calc(var(--u)*2.4);
-  border-radius:99px;background:rgba(255,255,255,.08);
-  overflow:hidden;border:1px solid rgba(56,189,248,.3);
-}
-#timer i{display:block;height:100%;width:100%;
-  background:linear-gradient(90deg,var(--neon),var(--sky));
-  box-shadow:0 0 12px var(--neon);border-radius:99px}
-#timer.danger i{background:linear-gradient(90deg,var(--red),var(--gold));box-shadow:0 0 12px var(--red)}
-#count{
-  margin-top:calc(var(--u)*2);
-  font-weight:900;font-size:calc(var(--u)*13);line-height:1;color:var(--gold);
-  text-shadow:0 0 calc(var(--u)*4) rgba(255,209,102,.7);
-  height:calc(var(--u)*14);
-}
-#count.pop{animation:pop .5s}
-@keyframes pop{0%{transform:scale(1.7);opacity:.3}100%{transform:scale(1);opacity:1}}
-
-/* =========================================================
-   7) نتيجة الجولة (GENIUS / WRONG)
-   ========================================================= */
-#result{
-  position:absolute;left:0;right:0;top:calc(var(--h)*63);
-  text-align:center;font-weight:900;font-size:calc(var(--u)*9);
-  opacity:0;transform:scale(.4);transition:opacity .25s, transform .45s cubic-bezier(.2,.9,.3,1.5);
-  z-index:20;pointer-events:none;padding:0 calc(var(--u)*3);line-height:1.1;
-}
-#result.show{opacity:1;transform:scale(1)}
-#result.good{color:var(--green);text-shadow:0 0 calc(var(--u)*4) rgba(34,229,139,.8), 0 4px 0 #000}
-#result.bad{color:var(--red);text-shadow:0 0 calc(var(--u)*4) rgba(255,77,109,.8), 0 4px 0 #000}
-#result.reveal{color:var(--gold);text-shadow:0 0 calc(var(--u)*4) rgba(255,209,102,.8), 0 4px 0 #000;font-size:calc(var(--u)*9.5)}
-
-/* CTA في نهاية فيديو التصوير */
-#cta{
-  position:absolute;left:0;right:0;top:calc(var(--h)*76);
-  text-align:center;padding:0 calc(var(--u)*5);
-  font-weight:900;font-size:calc(var(--u)*5.4);line-height:1.2;
-  opacity:0;transition:opacity .4s;z-index:12;pointer-events:none;
-}
-#cta.show{opacity:1}
-#cta .small{display:block;margin-top:calc(var(--u)*3);font-size:calc(var(--u)*4.6);color:var(--neon);
-  animation:pulse 1.1s infinite}
-
-/* =========================================================
-   8) لوحات البداية والنهاية والأزرار
-   ========================================================= */
+/* اللوحات */
 .panel{
-  position:absolute;left:calc(var(--u)*5);right:calc(var(--u)*5);
-  bottom:calc(var(--h)*5);
-  display:flex;flex-direction:column;align-items:center;gap:calc(var(--u)*3);
-  z-index:30;transition:opacity .3s, transform .3s;
+  position:absolute;left:calc(var(--u)*5);right:calc(var(--u)*5);bottom:calc(var(--u)*6);
+  display:flex;flex-direction:column;align-items:center;gap:calc(var(--u)*2.6);
+  transition:opacity .3s, transform .3s;
 }
-.panel.hidden{opacity:0;pointer-events:none;transform:translateY(20px)}
-
-#title{
-  font-weight:900;font-size:calc(var(--u)*7.5);text-align:center;line-height:1.1;
-  background:linear-gradient(90deg,var(--neon),var(--sky));
-  -webkit-background-clip:text;background-clip:text;color:transparent;
-  filter:drop-shadow(0 0 10px rgba(0,245,212,.35));
+.panel.hidden{opacity:0;transform:translateY(20px);pointer-events:none !important}
+.panel.hidden *{pointer-events:none !important}
+.panel.card{
+  background:rgba(8,12,20,.88);border:1.5px solid rgba(0,245,212,.35);
+  border-radius:calc(var(--u)*5);padding:calc(var(--u)*4);
+  box-shadow:0 0 calc(var(--u)*6) rgba(0,245,212,.15);
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
 }
-#levelGrid{
-  display:grid;grid-template-columns:repeat(5,1fr);gap:calc(var(--u)*2);width:100%;
-}
+.ptitle{font-weight:900;font-size:calc(var(--u)*4.6);color:var(--neon);letter-spacing:.06em}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:calc(var(--u)*1.8);width:100%}
 .lvBtn{
-  font-family:inherit;font-weight:900;font-size:calc(var(--u)*4.4);
-  aspect-ratio:1/1;border-radius:calc(var(--u)*3);
-  border:2px solid rgba(56,189,248,.4);background:rgba(13,20,36,.9);color:var(--white);
-  cursor:pointer;
+  font-family:inherit;font-weight:900;font-size:calc(var(--u)*4.2);aspect-ratio:1/1;
+  border-radius:calc(var(--u)*2.6);border:2px solid rgba(56,189,248,.45);
+  background:rgba(13,20,36,.95);color:var(--white);cursor:pointer;
 }
-.lvBtn.t1{border-color:rgba(0,245,212,.5)}
-.lvBtn.t2{border-color:rgba(56,189,248,.6)}
 .lvBtn.t3{border-color:rgba(255,77,109,.6)}
-.lvBtn.sel{background:var(--neon);color:var(--bg);border-color:var(--neon);box-shadow:0 0 16px var(--neon)}
-.lvBtn.t3.sel{background:var(--red);border-color:var(--red);color:#fff;box-shadow:0 0 16px var(--red)}
+.lvBtn.sel{background:var(--neon);color:var(--bg);border-color:var(--neon);box-shadow:0 0 14px var(--neon)}
+.lvBtn.t3.sel{background:var(--red);border-color:var(--red);color:#fff;box-shadow:0 0 14px var(--red)}
 .lvBtn.locked{opacity:.35;pointer-events:none}
-#hint{font-size:calc(var(--u)*3.2);font-weight:600;opacity:.7;text-align:center}
-
 .btn{
-  font-family:inherit;font-weight:900;letter-spacing:.06em;
-  font-size:calc(var(--u)*5.6);
-  width:100%;padding:calc(var(--u)*4) 0;border-radius:99px;border:none;cursor:pointer;
-  color:var(--bg);
+  font-family:inherit;font-weight:900;letter-spacing:.05em;font-size:calc(var(--u)*5.2);
+  width:100%;padding:calc(var(--u)*3.6) 0;border-radius:99px;border:none;cursor:pointer;color:var(--bg);
   background:linear-gradient(90deg,var(--neon),var(--sky));
-  box-shadow:0 0 calc(var(--u)*5) rgba(0,245,212,.55), inset 0 -4px 0 rgba(0,0,0,.2);
+  box-shadow:0 0 calc(var(--u)*5) rgba(0,245,212,.5), inset 0 -4px 0 rgba(0,0,0,.2);
 }
 .btn:active{transform:scale(.96)}
-.btn.ghost{background:transparent;color:var(--neon);border:2px solid var(--neon);box-shadow:0 0 calc(var(--u)*3) rgba(0,245,212,.25)}
-.btn.gold{background:linear-gradient(90deg,var(--gold),#FF9F1C);box-shadow:0 0 calc(var(--u)*5) rgba(255,209,102,.5)}
-#startBtn{animation:glow 1.6s ease-in-out infinite}
-@keyframes glow{0%,100%{box-shadow:0 0 calc(var(--u)*3) rgba(0,245,212,.5)}50%{box-shadow:0 0 calc(var(--u)*8) rgba(0,245,212,.9)}}
-.row{display:flex;gap:calc(var(--u)*3);width:100%}
-.row .btn{font-size:calc(var(--u)*4.4)}
+.btn.ghost{background:rgba(8,12,20,.6);color:var(--neon);border:2px solid var(--neon);box-shadow:none}
+.btn.gold{background:linear-gradient(90deg,var(--gold),#FF9F1C)}
+.btn.red{background:linear-gradient(90deg,#FF4D6D,#FF8A00);color:#fff;font-size:calc(var(--u)*5.4)}
+.btn.small{font-size:calc(var(--u)*3.4);padding:calc(var(--u)*2.4) 0}
+.row{display:flex;gap:calc(var(--u)*2.6);width:100%}
+.row .btn{font-size:calc(var(--u)*4)}
+.pulse{animation:glow 1.5s ease-in-out infinite}
+@keyframes glow{0%,100%{box-shadow:0 0 calc(var(--u)*3) rgba(0,245,212,.45)}50%{box-shadow:0 0 calc(var(--u)*8) rgba(0,245,212,.95)}}
+.hint{font-size:calc(var(--u)*3);font-weight:700;opacity:.65;text-align:center;line-height:1.35}
 
-/* علامة مائية + رسالة منبثقة + طبقة المؤثرات */
-#watermark{
-  position:absolute;bottom:calc(var(--h)*1.6);left:0;right:0;text-align:center;
-  font-weight:800;font-size:calc(var(--u)*3.2);color:rgba(255,255,255,.35);
-  letter-spacing:.1em;z-index:8;pointer-events:none;
+/* مؤشر التسجيل (لا يظهر في الفيديو) */
+#rec{
+  position:absolute;top:calc(var(--u)*3);right:calc(var(--u)*3);
+  background:rgba(255,77,109,.92);color:#fff;font-weight:900;font-size:calc(var(--u)*3.4);
+  padding:calc(var(--u)*1.4) calc(var(--u)*3);border-radius:99px;display:none;
 }
+#rec.on{display:block;animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.55}}
+
 #toast{
-  position:absolute;left:50%;top:calc(var(--h)*12);transform:translate(-50%,-20px);
+  position:absolute;left:50%;top:calc(var(--u)*16);transform:translate(-50%,-10px);
   background:var(--neon);color:var(--bg);font-weight:900;font-size:calc(var(--u)*4);
-  padding:calc(var(--u)*2.5) calc(var(--u)*5);border-radius:99px;
-  opacity:0;transition:all .3s;z-index:60;pointer-events:none;white-space:nowrap;
+  padding:calc(var(--u)*2.4) calc(var(--u)*5);border-radius:99px;opacity:0;transition:all .3s;
+  pointer-events:none !important;white-space:nowrap;z-index:20;
 }
 #toast.show{opacity:1;transform:translate(-50%,0)}
-#fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:50}
-#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:45;transition:opacity .5s}
 </style>
 </head>
 
 <body>
-<!-- تدرجات الكوب (تعريف واحد يُستخدم لكل الأكواب) -->
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <defs>
-    <linearGradient id="cupFill" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#0E2A3F"/>
-      <stop offset=".45" stop-color="#16425F"/>
-      <stop offset="1" stop-color="#0A1A2B"/>
-    </linearGradient>
-    <linearGradient id="cupStroke" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#38BDF8"/>
-      <stop offset="1" stop-color="#00F5D4"/>
-    </linearGradient>
-  </defs>
-</svg>
+<div id="wrap">
+  <canvas id="cv" width="1080" height="1920"></canvas>
 
-<div id="stage">
-  <div id="table"></div>
+  <div id="ui">
+    <div id="secret"></div>
 
-  <!-- الشريط العلوي -->
-  <div id="topbar">
-    <div class="tb-group">
-      <button class="chip icon" id="fsBtn" title="Fullscreen">⛶</button>
-      <button class="chip icon" id="muteBtn" title="Sound">🔊</button>
+    <div id="topbar">
+      <div>
+        <button class="chip" id="fsBtn" title="Fullscreen">⛶</button>
+        <button class="chip" id="muteBtn" title="Sound">🔊</button>
+      </div>
+      <div>
+        <span class="chip" id="scoreChip">⭐ 0</span>
+      </div>
     </div>
-    <div class="tb-group">
-      <span class="chip" id="scoreChip">⭐ 0</span>
-      <button class="chip" id="modeBtn">🎬 VIDEO</button>
+
+    <!-- 🎮 وضع اللعب: شاشة البداية -->
+    <div class="panel" id="playStart">
+      <div class="grid" id="playGrid"></div>
+      <button class="btn pulse" id="startBtn">▶ START</button>
+      <div class="hint" id="playHint"></div>
     </div>
-  </div>
 
-  <!-- النصوص -->
-  <div id="hook"></div>
-  <div id="lvTag"></div>
-  <div id="sub"></div>
-  <div id="result"></div>
-
-  <!-- الأكواب تُضاف هنا بالجافاسكربت -->
-  <div id="board"></div>
-
-  <!-- السؤال والمؤقت -->
-  <div id="question">
-    <div id="qText"></div>
-    <div id="timer"><i></i></div>
-    <div id="count"></div>
-  </div>
-
-  <div id="cta"></div>
-
-  <!-- لوحة البداية -->
-  <div class="panel" id="startPanel">
-    <div id="title">TRACK THE 💎</div>
-    <div id="levelGrid"></div>
-    <button class="btn" id="startBtn">▶ START</button>
-    <div id="hint"></div>
-  </div>
-
-  <!-- لوحة النهاية -->
-  <div class="panel hidden" id="endPanel">
-    <button class="btn" id="nextBtn">NEXT LEVEL ➜</button>
-    <div class="row">
-      <button class="btn ghost" id="retryBtn">↻ RETRY</button>
-      <button class="btn gold" id="shareBtn">🔗 SHARE</button>
+    <!-- 🎮 وضع اللعب: نهاية المستوى -->
+    <div class="panel hidden" id="playEnd">
+      <button class="btn" id="nextBtn">NEXT LEVEL ➜</button>
+      <div class="row">
+        <button class="btn ghost" id="retryBtn">↻ RETRY</button>
+        <button class="btn gold" id="shareBtn">🔗 SHARE CHALLENGE</button>
+      </div>
+      <button class="btn ghost small" id="menuBtn">☰ LEVELS</button>
     </div>
-    <button class="btn ghost" id="menuBtn" style="font-size:calc(var(--u)*3.6);padding:calc(var(--u)*2.6) 0">☰ LEVELS</button>
-  </div>
 
-  <div id="watermark"></div>
-  <div id="toast"></div>
-  <div id="flash"></div>
-  <canvas id="fx"></canvas>
+    <!-- 🎬 وضع الاستوديو (لصانع المحتوى فقط) -->
+    <div class="panel card hidden" id="studio">
+      <div class="ptitle">🎬 STUDIO — PICK A LEVEL</div>
+      <div class="grid" id="studioGrid"></div>
+      <div class="row">
+        <button class="btn ghost" id="hookBtn">🔄 NEW HOOK</button>
+        <button class="btn ghost" id="previewBtn">▶ PREVIEW</button>
+      </div>
+      <button class="btn red pulse" id="exportBtn">📥 EXPORT READY VIDEO</button>
+      <div class="row" id="afterRow" style="display:none">
+        <button class="btn gold" id="dlBtn">⬇ DOWNLOAD AGAIN</button>
+        <button class="btn ghost" id="shareVidBtn">📤 SHARE VIDEO</button>
+      </div>
+      <button class="btn ghost small" id="exitStudio">🎮 BACK TO PLAY MODE</button>
+      <div class="hint" id="studioHint"></div>
+    </div>
+
+    <div id="rec">● REC <span id="recT">0:00</span></div>
+    <div id="toast"></div>
+  </div>
 </div>
 
 <script>
-/* =============================================================
-   A) الإعدادات العامة — عدّل هنا بحرية
-   ============================================================= */
+/* =====================================================================
+   A) الإعدادات العامة
+   ===================================================================== */
 const CONFIG = {
-  gameUrl: '',                 // رابط اللعبة للمشاركة (فارغ = رابط الصفحة الحالية)
-  watermark: '@MrElectroAI',   // العلامة المائية أسفل الشاشة (اتركها '' لإخفائها)
-  thinkTimeMs: 4500,           // مدة التفكير في وضع التصوير (4.5 ثانية)
-  memorizeMs: 1800,            // مدة عرض الجوهرة قبل إنزال الأكواب
-  pointsPerWin: 100,           // النقاط لكل فوز
-  saveKey: 'trackDiamondSave_v1'
+  gameUrl: '',                  // رابط المشاركة (فارغ = رابط الصفحة الحالية)
+  watermark: '@MrElectroAI',    // العلامة المائية داخل الفيديو ('' لإخفائها)
+  thinkTimeMs: 5000,            // مدة العد التنازلي في الفيديو (5 ثوانٍ)
+  memorizeMs: 1900,             // مدة عرض الجوهرة قبل الخلط
+  endHoldMs: 2600,              // مدة بقاء شاشة الكشف قبل إيقاف التسجيل
+  pointsPerWin: 100,
+  fps: 60,                      // معدل الإطارات في الفيديو المصدَّر
+  videoBitrate: 12000000,       // جودة الفيديو (12 Mbps)
+  saveKey: 'trackDiamondSave_v2'
 };
 
-/* =============================================================
-   B) النصوص — كل الكلام الظاهر على الشاشة
-   (\n = سطر جديد في الـ Hook: السطر الأول أصفر والثاني أبيض)
-   ============================================================= */
+/* =====================================================================
+   B) النصوص الظاهرة داخل الفيديو / اللعبة
+   ===================================================================== */
 const TEXT = {
-  hookTier1: "98% FAIL THIS!\nTRACK THE DIAMOND 💎",
-  hookTier2: "ONLY 2% PASS!\nTRACK THE DIAMOND 💎",
-  hookTier3: "99% FAIL THIS!\nTRACK THE GOLD 👑",
-  tier1: "EASY",
-  tier2: "HARD ⚡",
-  tier3: "IMPOSSIBLE 🔥",
+  banner: "CAN YOU BEAT LEVEL 10? LINK IN BIO 👇",
+  tier1: "EASY", tier2: "HARD ⚡", tier3: "IMPOSSIBLE 🔥",
   memorize: "REMEMBER WHERE IT IS 👀",
   memorizeGold: "TRACK THE 👑 ONLY!",
   watch: "DON'T BLINK... 👁️",
-  questionVideo: 'WHICH ONE HAS IT?<br><span class="accent">COMMENT NOW! 👇</span>',
-  questionPlay: 'TAP THE CUP<br><span class="accent">WITH THE {gem}</span>',
-  revealVideo: "IT WAS #{n}! 🎉",
-  ctaVideo: 'DID YOU GET IT RIGHT? 🤔<span class="small">🎮 PLAY ALL 10 LEVELS — LINK IN BIO</span>',
+  qVideo1: "WHICH CUP?",
+  qVideo2: "COMMENT 1-{n}! 👇",
+  qPlay1: "TAP THE CUP",
+  qPlay2: "WITH THE {gem}",
+  reveal: "IT WAS #{n}! 🎉",
+  revealSub: "DID YOU GET IT RIGHT? 🤔",
   win: "GENIUS! +{p}",
-  lose: "WRONG! TRY AGAIN",
+  winSub: "LEVEL {lv} CLEARED ✅",
   allDone: "🏆 YOU BEAT ALL 10!",
-  next: "NEXT LEVEL ➜",
-  playAgain: "PLAY AGAIN 🔁",
-  tryAgain: "↻ TRY AGAIN",
-  replay: "↻ REPLAY",
-  hintVideo: "🎬 VIDEO MODE: press START, the screen stays clean for recording",
-  hintPlay: "🎮 PLAY MODE: tap the right cup to unlock the next level",
+  lose: "WRONG! TRY AGAIN",
+  loseSub: "IT WAS #{n} 😬",
+  next: "NEXT LEVEL ➜", playAgain: "PLAY AGAIN 🔁", replay: "↻ REPLAY", tryAgain: "↻ TRY AGAIN",
+  playHint: "Track the 💎 and tap the right cup to unlock the next level",
+  studioHint: "Keep this tab open while exporting. The video downloads automatically.",
   shareText: "I beat level {lv} of TRACK THE DIAMOND 💎 — 98% fail. Can you?",
-  copied: "LINK COPIED ✅",
-  start: "▶ START"
+  copied: "LINK COPIED ✅", saved: "✅ VIDEO SAVED", recording: "RECORDING..."
 };
 
-/* =============================================================
-   C) المستويات — كل مستوى كائن، أضف أو عدّل كما تريد
-   cups      : عدد الأكواب
-   moves     : عدد حركات التبديل الحقيقية
-   speedStart: مدة أول حركة (ms)  — أكبر = أبطأ
-   speedEnd  : مدة آخر حركة (ms)  — السرعة تتزايد تدريجياً
-   fakes     : احتمال حركة خداعية بعد كل تبديل (0 → 1)
-   twoGems   : true = جوهرة ذهبية 👑 + جوهرة عادية 💎 (تتبع الذهبية)
-   tier      : 1 سهل | 2 صعب | 3 مستحيل
-   ============================================================= */
+/* =====================================================================
+   C) الهوكات — لكل مستوى قائمة، زر 🔄 NEW HOOK يبدّل بينها
+   ===================================================================== */
+const HOOKS = [
+  /* 1 */ ["98% LOSE TRACK IN 3 SECONDS! 💎", "EASY? THINK AGAIN 😏", "ONLY SHARP EYES WIN THIS 👁️"],
+  /* 2 */ ["ONLY 1% HAVE PHOTOGRAPHIC MEMORY 👀", "YOUR BRAIN WILL LIE TO YOU 🤯", "WATCH THE DIAMOND. DON'T BLINK 💎"],
+  /* 3 */ ["BLINK ONCE AND YOU FAIL! 🔥", "90% GET THIS WRONG 😳", "PROVE YOUR EYES ARE FAST ⚡"],
+  /* 4 */ ["IMPOSSIBLE FOCUS TEST — LEVEL 4 🧠", "5 CUPS. 1 DIAMOND. 0 CHANCE 😈", "FAKE MOVES INCOMING ⚠️"],
+  /* 5 */ ["YOUR EYES WILL BETRAY YOU 👁️", "ONLY GAMERS PASS THIS 🎮", "THE CUPS ARE TRICKING YOU 🤡"],
+  /* 6 */ ["IF YOU GET THIS, YOU'RE A GENIUS 🧠", "97% FALL FOR THE FAKE MOVE 😵", "STOP SCROLLING. FOCUS 🎯"],
+  /* 7 */ ["TRACK THE GOLD 👑 NOT THE DIAMOND!", "IMPOSSIBLE LEVEL 7 🔥", "99% PICK THE WRONG GEM 💎"],
+  /* 8 */ ["NOBODY HAS PASSED LEVEL 8 😱", "6 CUPS. 2 GEMS. FOLLOW THE 👑", "YOUR BRAIN CAN'T KEEP UP 🤯"],
+  /* 9 */ ["SUPERHUMAN EYES ONLY 👽", "LEVEL 9: EVEN PROS FAIL 💀", "FOLLOW THE 👑 IF YOU CAN 😈"],
+  /* 10 */["THE FINAL BOSS LEVEL 💀 TRACK THE 👑", "0.1% BEAT LEVEL 10 🏆", "IF YOU WIN, YOU'RE A LEGEND 👑"]
+];
+
+/* =====================================================================
+   D) المستويات
+   cups: عدد الأكواب | moves: عدد التبديلات | speedStart/End: مدة الحركة (ms)
+   fakes: احتمال حركة خداعية | twoGems: 👑 + 💎 | tier: 1 سهل / 2 صعب / 3 مستحيل
+   ===================================================================== */
 const LEVELS = [
-  // ---- المستويات 1 → 3 : أربعة أكواب، 10 حركات، سرعة متوسطة
   { cups:4, moves:10, speedStart:560, speedEnd:400, fakes:0,    twoGems:false, tier:1 },
   { cups:4, moves:10, speedStart:520, speedEnd:350, fakes:0,    twoGems:false, tier:1 },
   { cups:4, moves:10, speedStart:480, speedEnd:310, fakes:0,    twoGems:false, tier:1 },
-  // ---- المستويات 4 → 6 : خمسة أكواب، 15 حركة، سريعة + خداع
   { cups:5, moves:15, speedStart:400, speedEnd:240, fakes:0.18, twoGems:false, tier:2 },
   { cups:5, moves:15, speedStart:370, speedEnd:210, fakes:0.22, twoGems:false, tier:2 },
   { cups:5, moves:15, speedStart:340, speedEnd:185, fakes:0.26, twoGems:false, tier:2 },
-  // ---- المستويات 7 → 10 : المستحيل — ستة أكواب، 22 حركة، 👑 + 💎
   { cups:6, moves:22, speedStart:300, speedEnd:160, fakes:0.24, twoGems:true,  tier:3 },
   { cups:6, moves:22, speedStart:280, speedEnd:140, fakes:0.27, twoGems:true,  tier:3 },
   { cups:6, moves:22, speedStart:260, speedEnd:120, fakes:0.30, twoGems:true,  tier:3 },
   { cups:6, moves:22, speedStart:240, speedEnd:100, fakes:0.33, twoGems:true,  tier:3 }
 ];
 
-/* =============================================================
-   D) المؤثرات الصوتية — Web Audio API (بدون ملفات)
-   ============================================================= */
-const SFX = (() => {
-  let ctx = null, master = null, noiseBuf = null, muted = false;
+/* =====================================================================
+   E) محرك الصوت — Web Audio API
+   master ──► speaker (يتأثر بزر كتم الصوت)
+          └─► recDest  (مسار التسجيل — يبقى شغالاً دائماً في الفيديو)
+   ===================================================================== */
+const AUDIO = (() => {
+  const A = { ctx:null, master:null, speaker:null, music:null, recDest:null, noise:null, muted:false };
 
-  function init(){
+  A.init = () => {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
-    if (ctx){ if (ctx.state === 'suspended') ctx.resume(); return; }
-    ctx = new AC();
-    master = ctx.createGain();
-    master.gain.value = 0.9;
-    master.connect(ctx.destination);
-    // ضجيج أبيض يُستخدم لصوت Whoosh
-    noiseBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.6), ctx.sampleRate);
-    const d = noiseBuf.getChannelData(0);
+    if (A.ctx){ if (A.ctx.state === 'suspended') A.ctx.resume(); return; }
+    const ctx = A.ctx = new AC();
+    A.master = ctx.createGain(); A.master.gain.value = 0.9;
+    A.speaker = ctx.createGain(); A.speaker.gain.value = A.muted ? 0 : 1;
+    A.master.connect(A.speaker); A.speaker.connect(ctx.destination);
+    if (ctx.createMediaStreamDestination){
+      A.recDest = ctx.createMediaStreamDestination();
+      A.master.connect(A.recDest);
+    }
+    A.music = ctx.createGain(); A.music.gain.value = 0.55; A.music.connect(A.master);
+    // ضجيج أبيض (Whoosh / Hi-hat / Riser)
+    A.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const d = A.noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  }
+  };
 
-  // نغمة أساسية
-  function tone(freq, dur, { type='sine', vol=0.3, delay=0, slide=null, attack=0.006 } = {}){
-    if (!ctx || muted) return;
-    const t = ctx.currentTime + delay;
-    const o = ctx.createOscillator(), g = ctx.createGain();
-    o.type = type;
-    o.frequency.setValueAtTime(freq, t);
+  A.setMuted = m => {
+    A.muted = m;
+    if (A.speaker) A.speaker.gain.setTargetAtTime(m ? 0 : 1, A.ctx.currentTime, 0.02);
+  };
+
+  // نغمة عامة
+  A.tone = (freq, dur, { type='sine', vol=0.3, at=null, slide=null, attack=0.006, out=null } = {}) => {
+    if (!A.ctx) return;
+    const t = at ?? A.ctx.currentTime;
+    const o = A.ctx.createOscillator(), g = A.ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
     if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + dur);
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(vol, t + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g); g.connect(master);
-    o.start(t); o.stop(t + dur + 0.03);
-  }
-
-  // صوت التبديل: Whoosh + Tick
-  function whoosh(ms){
-    if (!ctx || muted) return;
-    const dur = Math.max(0.08, Math.min(0.28, ms / 1000));
-    const t = ctx.currentTime;
-    const s = ctx.createBufferSource(); s.buffer = noiseBuf;
-    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.4;
-    f.frequency.setValueAtTime(450, t);
-    f.frequency.exponentialRampToValueAtTime(3200, t + dur);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.32, t + dur * 0.35);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    s.connect(f); f.connect(g); g.connect(master);
-    s.start(t); s.stop(t + dur + 0.05);
-    tone(2100, 0.025, { type:'square', vol:0.06 });
-  }
-
-  return {
-    init,
-    whoosh,
-    tick:   () => tone(1800, 0.03, { type:'square', vol:0.07 }),
-    lift:   () => tone(420, 0.16, { type:'triangle', vol:0.22, slide:900 }),
-    drop:   () => tone(300, 0.12, { type:'triangle', vol:0.2, slide:140 }),
-    beep:   (last=false) => tone(last ? 1320 : 880, last ? 0.32 : 0.16, { type:'sine', vol:0.35 }),
-    pop:    () => tone(660, 0.09, { type:'sine', vol:0.18, slide:990 }),
-    chime(){                                   // صوت الفوز
-      [1046.5, 1318.5, 1568, 2093].forEach((f, i) => {
-        tone(f, 0.55, { type:'triangle', vol:0.25, delay:i * 0.09 });
-        tone(f * 2, 0.35, { type:'sine', vol:0.06, delay:i * 0.09 });
-      });
-      tone(2637, 0.9, { type:'sine', vol:0.1, delay:0.4 });
-    },
-    wrong(){                                   // صوت الخطأ
-      tone(240, 0.45, { type:'sawtooth', vol:0.16, slide:110 });
-      tone(180, 0.5,  { type:'square',   vol:0.07, slide:90, delay:0.05 });
-    },
-    toggleMute(){ muted = !muted; return muted; },
-    get muted(){ return muted; }
+    o.connect(g); g.connect(out || A.master);
+    o.start(t); o.stop(t + dur + 0.05);
   };
+
+  // ضجيج مفلتر
+  A.noiseHit = ({ at=null, dur=0.05, type='highpass', f1=7000, f2=null, vol=0.08, q=1, out=null } = {}) => {
+    if (!A.ctx) return;
+    const t = at ?? A.ctx.currentTime;
+    const s = A.ctx.createBufferSource(); s.buffer = A.noise;
+    const f = A.ctx.createBiquadFilter(); f.type = type; f.Q.value = q;
+    f.frequency.setValueAtTime(f1, t);
+    if (f2) f.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    const g = A.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.01, dur * 0.3));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(out || A.master);
+    s.start(t, Math.random() * 1.5); s.stop(t + dur + 0.05);
+  };
+
+  /* ----------- المؤثرات الصوتية ----------- */
+  A.whoosh = ms => {
+    const dur = Math.max(0.08, Math.min(0.28, ms / 1000));
+    A.noiseHit({ type:'bandpass', f1:450, f2:3200, dur, vol:0.26, q:1.4 });
+    A.tone(2100, 0.025, { type:'square', vol:0.05 });
+  };
+  A.lift  = () => A.tone(420, 0.16, { type:'triangle', vol:0.22, slide:900 });
+  A.drop  = () => A.tone(300, 0.12, { type:'triangle', vol:0.2, slide:140 });
+  A.pop   = () => A.tone(660, 0.09, { type:'sine', vol:0.16, slide:990 });
+  A.beep  = last => A.tone(last ? 1320 : 880, last ? 0.35 : 0.16, { type:'sine', vol:0.38 });
+  A.chime = () => {
+    if (!A.ctx) return;
+    const t = A.ctx.currentTime;
+    [1046.5, 1318.5, 1568, 2093].forEach((f, i) => {
+      A.tone(f, 0.6, { type:'triangle', vol:0.24, at:t + i * 0.08 });
+      A.tone(f * 2, 0.35, { type:'sine', vol:0.05, at:t + i * 0.08 });
+    });
+    [523.25, 659.25, 783.99].forEach(f => A.tone(f, 1.4, { type:'triangle', vol:0.12, at:t + 0.32, attack:0.03 }));
+    A.noiseHit({ at:t + 0.3, dur:0.9, type:'highpass', f1:6000, vol:0.06 });
+  };
+  A.wrong = () => {
+    A.tone(240, 0.45, { type:'sawtooth', vol:0.15, slide:110 });
+    A.tone(180, 0.5, { type:'square', vol:0.06, slide:90 });
+  };
+
+  /* ----------- آلات الموسيقى ----------- */
+  A.kick = (t, v) => {
+    const o = A.ctx.createOscillator(), g = A.ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(140, t);
+    o.frequency.exponentialRampToValueAtTime(42, t + 0.14);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.85 * v, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+    o.connect(g); g.connect(A.music); o.start(t); o.stop(t + 0.35);
+  };
+  A.bass = (t, freq, dur, intensity) => {
+    const o = A.ctx.createOscillator(), f = A.ctx.createBiquadFilter(), g = A.ctx.createGain();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(freq, t);
+    f.type = 'lowpass'; f.Q.value = 7;
+    f.frequency.setValueAtTime(220 + intensity * 1500, t);
+    f.frequency.exponentialRampToValueAtTime(110, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.2, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(f); f.connect(g); g.connect(A.music); o.start(t); o.stop(t + dur + 0.05);
+  };
+  A.hat = (t, v) => A.noiseHit({ at:t, dur:0.045, type:'highpass', f1:7500, vol:v, out:A.music });
+
+  return A;
 })();
 
-/* =============================================================
-   E) أدوات مساعدة
-   ============================================================= */
+/* =====================================================================
+   F) موسيقى التشويق — نبض قلب + Synth Bass + Hi-hats
+   intensity من 0 (هادئ) إلى 1 (ذروة التوتر) — السرعة تزيد معها
+   ===================================================================== */
+const MUSIC = (() => {
+  const M = { on:false, intensity:0, step:0, next:0, timer:null, drone:null, riser:null };
+  const PATTERN = [0, 0, 0, 3, 0, 0, 7, 6];   // نغمات البيس (نصف تون من A1)
+
+  M.bpm = () => 82 + M.intensity * 78;
+
+  M.start = (intensity = 0.1) => {
+    const A = AUDIO; if (!A.ctx) return;
+    M.stop(true);
+    M.on = true; M.intensity = intensity; M.step = 0;
+    M.next = A.ctx.currentTime + 0.06;
+    // Drone منخفض يعطي إحساس التوتر
+    const t = A.ctx.currentTime;
+    const f = A.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 200; f.Q.value = 3;
+    const g = A.ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.09, t + 0.8);
+    const o1 = A.ctx.createOscillator(), o2 = A.ctx.createOscillator();
+    o1.type = o2.type = 'sawtooth'; o1.frequency.value = 55; o2.frequency.value = 55.6;
+    o1.connect(f); o2.connect(f); f.connect(g); g.connect(A.music);
+    o1.start(t); o2.start(t);
+    M.drone = { o1, o2, f, g };
+    M.timer = setInterval(M.schedule, 25);
+    M.schedule();
+  };
+
+  M.schedule = () => {
+    const A = AUDIO; if (!M.on || !A.ctx) return;
+    while (M.next < A.ctx.currentTime + 0.15){
+      const stepDur = 60 / M.bpm() / 2;           // ثُمن نوتة
+      const s = M.step, t = M.next, b = s % 8, I = M.intensity;
+      if (s % 4 === 0) A.kick(t, 1);              // نبض القلب: لَب
+      else if (s % 4 === 1) A.kick(t, 0.55);      //            دَب
+      if (I > 0.15) A.bass(t, 55 * Math.pow(2, PATTERN[b] / 12), stepDur * 0.9, I);
+      if (I > 0.45) A.hat(t, 0.03 + I * 0.05);
+      if (I > 0.8)  A.hat(t + stepDur / 2, 0.035);
+      M.next += stepDur; M.step++;
+    }
+    if (M.drone) M.drone.f.frequency.setTargetAtTime(200 + M.intensity * 900, A.ctx.currentTime, 0.2);
+  };
+
+  M.set = v => { M.intensity = Math.max(0, Math.min(1, v)); };
+
+  // صوت تصاعدي (Riser) أثناء العد التنازلي
+  M.riser = sec => {
+    const A = AUDIO; if (!A.ctx) return;
+    const t = A.ctx.currentTime;
+    const s = A.ctx.createBufferSource(); s.buffer = A.noise; s.loop = true;
+    const f = A.ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 2;
+    f.frequency.setValueAtTime(300, t); f.frequency.exponentialRampToValueAtTime(5000, t + sec);
+    const g = A.ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.18, t + sec);
+    s.connect(f); f.connect(g); g.connect(A.music); s.start(t);
+    M.riser.node = { s, g };
+  };
+
+  M.stop = (instant = false) => {
+    const A = AUDIO;
+    M.on = false; clearInterval(M.timer); M.timer = null;
+    if (!A.ctx) return;
+    const t = A.ctx.currentTime, fade = instant ? 0.02 : 0.15;
+    if (M.drone){
+      const d = M.drone; d.g.gain.cancelScheduledValues(t); d.g.gain.setTargetAtTime(0.0001, t, fade / 3);
+      d.o1.stop(t + fade + 0.1); d.o2.stop(t + fade + 0.1); M.drone = null;
+    }
+    if (M.riser.node){
+      const r = M.riser.node; r.g.gain.cancelScheduledValues(t); r.g.gain.setTargetAtTime(0.0001, t, fade / 3);
+      r.s.stop(t + fade + 0.1); M.riser.node = null;
+    }
+  };
+  return M;
+})();
+
+/* =====================================================================
+   G) أدوات مساعدة
+   ===================================================================== */
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const rand = (a, b) => a + Math.random() * (b - a);
 const randInt = n => Math.floor(Math.random() * n);
-const ease = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2;   // easeInOutCubic
+const ease = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2;
 const lerp = (a, b, t) => a + (b - a) * t;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-// حركة سلسة بالـ requestAnimationFrame
 function tween(ms, fn){
   return new Promise(res => {
     const t0 = performance.now();
-    function step(now){
+    (function step(now){
       const t = Math.min(1, (now - t0) / ms);
       fn(t);
       if (t < 1) requestAnimationFrame(step); else res();
-    }
-    requestAnimationFrame(step);
+    })(t0);
   });
 }
+function loadSave(){ try { return JSON.parse(localStorage.getItem(CONFIG.saveKey)) || {}; } catch(e){ return {}; } }
+function writeSave(){ try { localStorage.setItem(CONFIG.saveKey, JSON.stringify({ score, unlocked })); } catch(e){} }
 
-// حفظ التقدم (آمن حتى لو التخزين غير متاح)
-function loadSave(){
-  try { return JSON.parse(localStorage.getItem(CONFIG.saveKey)) || {}; } catch(e){ return {}; }
-}
-function writeSave(){
-  try { localStorage.setItem(CONFIG.saveKey, JSON.stringify({ score, unlocked })); } catch(e){}
-}
+/* =====================================================================
+   H) حالة اللعبة
+   ===================================================================== */
+const W = 1080, H = 1920;
+const cv = $('cv'), g = cv.getContext('2d');
+const FONT = '"Montserrat","Segoe UI","Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
 
-/* =============================================================
-   F) حالة اللعبة
-   ============================================================= */
 const saved = loadSave();
-let mode = 'video';                 // 'video' | 'play'
-let levelIdx = 0;                   // المستوى الحالي (0 → 9)
+const params = new URLSearchParams(location.search);
+let studio = params.get('studio') === '1';   // وضع صانع المحتوى
+let levelIdx = 0;
 let score = saved.score || 0;
-let unlocked = saved.unlocked || 1; // عدد المستويات المفتوحة في وضع اللعب
-let units = [];                     // الأكواب
-let slotNums = [];                  // عناصر الأرقام
-let slotOf = [];                    // slotOf[cupId] = رقم الخانة الحالية
-let targetCup = 0;                  // الكوب الصحيح
-let decoyCup = -1;                  // كوب الجوهرة العادية (مستويات المستحيل)
-let canPick = false;
+let unlocked = saved.unlocked || 1;
+let hookIdx = LEVELS.map(() => 0);           // رقم الهوك الحالي لكل مستوى
 let running = false;
-const L = {};                       // قياسات التخطيط
+let targetCup = 0, decoyCup = -1;
+let lastVideo = null;                         // آخر فيديو مُصدَّر
 
-const stage = $('stage'), board = $('board');
+const L = {};          // قياسات التخطيط داخل الكانفاس
+const S = {            // كل ما يُرسم على الكانفاس
+  hook:'', lvText:'', impossible:false,
+  sub:'', q1:'', q2:'', timer:-1, count:'', countAt:0,
+  result:'', resultSub:'', resultType:'reveal', resultAt:0,
+  cups:[], slotOf:[], nums:[], numRight:-1,
+  pickable:false, banner:false, flash:0, parts:[],
+  fade:{ hook:{v:0,t:0}, lv:{v:0,t:0}, sub:{v:0,t:0}, q:{v:0,t:0}, res:{v:0,t:0}, banner:{v:0,t:0} }
+};
+const fadeTo = (k, t) => { S.fade[k].t = t; };
 
-/* =============================================================
-   G) التخطيط والقياسات (9:16 ومتجاوب)
-   ============================================================= */
-function resize(){
-  const iw = window.innerWidth, ih = window.innerHeight;
-  const sw = Math.min(iw, ih * 9 / 16);           // عرض بنسبة 9:16
-  const sh = Math.min(ih, sw * 19.5 / 9);         // يسمح بالهواتف الأطول
-  L.sw = sw; L.sh = sh;
-  const root = document.documentElement.style;
-  root.setProperty('--sw', sw + 'px');
-  root.setProperty('--sh', sh + 'px');
-  root.setProperty('--u', (sw / 100) + 'px');
-  root.setProperty('--h', (sh / 100) + 'px');
-  computeCupLayout();
-  layoutAll();
-  resizeFx();
-}
-
-function computeCupLayout(){
-  const n = units.length || LEVELS[levelIdx].cups;
+/* =====================================================================
+   I) التخطيط داخل الكانفاس (إحداثيات 1080x1920)
+   مناطق آمنة لـ TikTok/Shorts: الهوك أعلى، الشريط فوق منطقة الكابشن
+   ===================================================================== */
+function layout(n){
   L.n = n;
-  L.margin = L.sw * 0.04;
-  L.spacing = (L.sw - L.margin * 2) / n;
-  L.cupW = Math.min(L.spacing * 0.84, L.sw * 0.2);
+  L.margin = 40;
+  L.spacing = (W - L.margin * 2) / n;
+  L.cupW = Math.min(L.spacing * 0.84, 220);
   L.cupH = L.cupW * 1.15;
-  L.baseY = L.sh * 0.43;
+  L.baseY = 850;
+  L.numY = L.baseY + L.cupH + 66;
+  L.numR = Math.min(50, L.spacing * 0.3);
 }
 const slotX = i => L.margin + L.spacing * (i + 0.5) - L.cupW / 2;
 
-function setXY(u, x, y){ u.el.style.transform = `translate3d(${x}px, ${y}px, 0)`; }
-
-function layoutAll(){
-  units.forEach(u => {
-    u.el.style.width = L.cupW + 'px';
-    u.el.style.height = L.cupH + 'px';
-    u.gem.style.fontSize = (L.cupW * 0.52) + 'px';
-    setXY(u, slotX(slotOf[u.id]), L.baseY);
-  });
-  slotNums.forEach((s, i) => {
-    s.style.left = (slotX(i) + L.cupW / 2) + 'px';
-    s.style.top = (L.baseY + L.cupH + L.sw * 0.035) + 'px';
-  });
-  $('table').style.top = (L.baseY + L.cupH - L.sw * 0.01) + 'px';
-}
-
-/* =============================================================
-   H) بناء الأكواب
-   ============================================================= */
-const CUP_SVG = `
-<svg viewBox="0 0 100 115" preserveAspectRatio="none">
-  <path d="M30 6 Q50 -2 70 6 L92 98 Q50 112 8 98 Z" fill="url(#cupFill)" stroke="url(#cupStroke)" stroke-width="3"/>
-  <path d="M22 40 Q50 46 78 40" stroke="#00F5D4" stroke-width="2.5" fill="none" opacity=".75"/>
-  <path d="M15 70 Q50 78 85 70" stroke="#38BDF8" stroke-width="2.5" fill="none" opacity=".75"/>
-  <path d="M37 13 L24 86" stroke="rgba(255,255,255,.28)" stroke-width="5" stroke-linecap="round"/>
-  <ellipse cx="50" cy="98" rx="42" ry="8" fill="#08121F" stroke="url(#cupStroke)" stroke-width="3"/>
-</svg>`;
-
 function buildCups(n){
-  board.innerHTML = '';
-  units = []; slotNums = []; slotOf = [];
+  layout(n);
+  S.cups = []; S.slotOf = []; S.nums = []; S.numRight = -1;
   for (let i = 0; i < n; i++){
-    const el = document.createElement('div');
-    el.className = 'unit';
-    el.innerHTML = `<div class="gem"></div><div class="cup">${CUP_SVG}</div>`;
-    const u = { id:i, el, gem:el.querySelector('.gem'), cup:el.querySelector('.cup') };
-    u.cup.addEventListener('pointerdown', e => { e.preventDefault(); onPick(u.id); });
-    board.appendChild(el);
-    units.push(u);
-    slotOf[i] = i;
-
-    const s = document.createElement('div');
-    s.className = 'snum';
-    s.textContent = i + 1;
-    board.appendChild(s);
-    slotNums.push(s);
+    S.cups.push({ id:i, x:slotX(i), y:L.baseY, lift:0, liftT:0, z:0,
+                  win:false, lose:false, shake:0, gem:'', gold:false });
+    S.slotOf[i] = i;
+    S.nums.push({ v:0, t:0 });
   }
-  computeCupLayout();
-  layoutAll();
+}
+const cupAtSlot = s => S.slotOf.indexOf(s);
+const liftCup = (id, up = true) => { S.cups[id].liftT = up ? 1 : 0; };
+const liftAll = (up = true) => S.cups.forEach(c => c.liftT = up ? 1 : 0);
+
+/* =====================================================================
+   J) الرسم على الكانفاس
+   ===================================================================== */
+// خلفية ثابتة تُرسم مرة واحدة
+const bg = document.createElement('canvas'); bg.width = W; bg.height = H;
+(function drawBg(){
+  const b = bg.getContext('2d');
+  let gr = b.createLinearGradient(0, 0, 0, H);
+  gr.addColorStop(0, '#080C14'); gr.addColorStop(.55, '#0A1120'); gr.addColorStop(1, '#080C14');
+  b.fillStyle = gr; b.fillRect(0, 0, W, H);
+  gr = b.createRadialGradient(W/2, 880, 50, W/2, 880, 760);
+  gr.addColorStop(0, 'rgba(56,189,248,.16)'); gr.addColorStop(1, 'rgba(56,189,248,0)');
+  b.fillStyle = gr; b.fillRect(0, 0, W, H);
+  gr = b.createRadialGradient(W/2, H, 50, W/2, H, 700);
+  gr.addColorStop(0, 'rgba(0,245,212,.12)'); gr.addColorStop(1, 'rgba(0,245,212,0)');
+  b.fillStyle = gr; b.fillRect(0, 0, W, H);
+  // شبكة تقنية خفيفة
+  b.strokeStyle = 'rgba(56,189,248,.05)'; b.lineWidth = 2;
+  for (let x = 0; x <= W; x += 86){ b.beginPath(); b.moveTo(x, 0); b.lineTo(x, H); b.stroke(); }
+  for (let y = 0; y <= H; y += 86){ b.beginPath(); b.moveTo(0, y); b.lineTo(W, y); b.stroke(); }
+  const vg = b.createRadialGradient(W/2, H/2, 300, W/2, H/2, 1150);
+  vg.addColorStop(0, 'rgba(8,12,20,0)'); vg.addColorStop(1, 'rgba(8,12,20,.85)');
+  b.fillStyle = vg; b.fillRect(0, 0, W, H);
+})();
+
+// شكل الكوب (بإحداثيات 100x115 ثم يُكبَّر)
+const CUP = {
+  body:  new Path2D('M30 6 Q50 -2 70 6 L92 98 Q50 112 8 98 Z'),
+  band1: new Path2D('M22 40 Q50 46 78 40'),
+  band2: new Path2D('M15 70 Q50 78 85 70'),
+  shine: new Path2D('M37 13 L24 86'),
+  rim:   (() => { const p = new Path2D(); p.ellipse(50, 98, 42, 8, 0, 0, Math.PI * 2); return p; })()
+};
+const cupFill = (() => { const gr = g.createLinearGradient(0, 0, 100, 0);
+  gr.addColorStop(0, '#0E2A3F'); gr.addColorStop(.45, '#16425F'); gr.addColorStop(1, '#0A1A2B'); return gr; })();
+const cupStroke = (() => { const gr = g.createLinearGradient(0, 0, 0, 110);
+  gr.addColorStop(0, '#38BDF8'); gr.addColorStop(1, '#00F5D4'); return gr; })();
+
+function roundRect(x, y, w, h, r){
+  g.beginPath();
+  g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.quadraticCurveTo(x + w, y, x + w, y + r);
+  g.lineTo(x + w, y + h - r); g.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  g.lineTo(x + r, y + h); g.quadraticCurveTo(x, y + h, x, y + h - r);
+  g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y); g.closePath();
 }
 
-const cupAtSlot = s => slotOf.indexOf(s);
-function liftCup(id, up=true){ units[id].el.classList.toggle('up', up); }
-function liftAll(up=true){ units.forEach(u => u.el.classList.toggle('up', up)); }
-function clearMarks(){ units.forEach(u => u.el.classList.remove('win','lose','shake','up')); }
+function wrapLines(txt, maxW){
+  const words = txt.split(' '), lines = []; let cur = '';
+  for (const w of words){
+    const test = cur ? cur + ' ' + w : w;
+    if (g.measureText(test).width > maxW && cur){ lines.push(cur); cur = w; } else cur = test;
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
 
-/* =============================================================
-   I) حركات الخلط (تبديل حقيقي + خداع)
-   ============================================================= */
-// تبديل كوبين بقوس (واحد من فوق وواحد من تحت)
-async function swapSlots(sa, sb, ms, feint=false){
-  const ca = cupAtSlot(sa), cb = cupAtSlot(sb);
-  const A = units[ca], B = units[cb];
+// نص مع حدود سوداء ووهج (مقروء جداً في الفيديو)
+function drawText(txt, x, y, o){
+  if (!txt) return 0;
+  g.save();
+  g.globalAlpha = o.alpha ?? 1;
+  g.font = `${o.weight || 900} ${o.size}px ${FONT}`;
+  g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  const lines = o.lines || (o.nowrap ? [txt] : wrapLines(txt, o.maxW || 980));
+  if (o.scale && o.scale !== 1){ const py = o.pivotY ?? y; g.translate(x, py); g.scale(o.scale, o.scale); g.translate(-x, -py); }
+  lines.forEach((ln, i) => {
+    const yy = y + i * o.size * (o.lh || 1.14);
+    if (o.stroke){ g.lineJoin = 'round'; g.lineWidth = o.stroke; g.strokeStyle = o.strokeColor || '#000'; g.strokeText(ln, x, yy); }
+    if (o.glow){ g.shadowColor = o.glow; g.shadowBlur = o.glowBlur || 28; }
+    g.fillStyle = o.color; g.fillText(ln, x, yy);
+    g.shadowBlur = 0;
+  });
+  g.restore();
+  return lines.length;
+}
+
+function drawGem(c){
+  if (!c.gem) return;
+  const a = clamp(c.lift * 1.6, 0, 1);
+  if (a < 0.02) return;
+  const size = L.cupW * 0.52 * (0.6 + 0.4 * a);
+  g.save();
+  g.globalAlpha = a;
+  g.font = `${size}px ${FONT}`;
+  g.textAlign = 'center'; g.textBaseline = 'bottom';
+  g.shadowColor = c.gold ? 'rgba(255,209,102,1)' : 'rgba(56,189,248,1)';
+  g.shadowBlur = 30;
+  g.fillText(c.gem, c.x + L.cupW / 2, c.y + L.cupH * 0.99);
+  g.restore();
+}
+
+function drawCup(c, now){
+  const s = L.cupW / 100;
+  let x = c.x, y = c.y - c.lift * L.cupH * 0.78;
+  if (c.shake > 0) x += Math.sin(now / 22) * 14 * c.shake;
+  if (S.pickable) y -= (Math.sin(now / 210 + c.id * 1.3) + 1) * L.cupH * 0.02;
+  g.save();
+  g.translate(x, y); g.scale(s, s);
+  g.shadowColor = c.win ? '#FFD166' : c.lose ? '#FF4D6D' : 'rgba(0,245,212,.55)';
+  g.shadowBlur = c.win || c.lose ? 46 : 20;
+  g.fillStyle = cupFill; g.fill(CUP.body);
+  g.shadowBlur = 0;
+  g.lineWidth = 3; g.strokeStyle = c.win ? '#FFD166' : c.lose ? '#FF4D6D' : cupStroke; g.stroke(CUP.body);
+  g.lineWidth = 2.5; g.strokeStyle = 'rgba(0,245,212,.75)'; g.stroke(CUP.band1);
+  g.strokeStyle = 'rgba(56,189,248,.75)'; g.stroke(CUP.band2);
+  g.lineCap = 'round'; g.lineWidth = 5; g.strokeStyle = 'rgba(255,255,255,.28)'; g.stroke(CUP.shine);
+  g.fillStyle = '#08121F'; g.fill(CUP.rim);
+  g.lineWidth = 3; g.strokeStyle = c.win ? '#FFD166' : cupStroke; g.stroke(CUP.rim);
+  g.restore();
+}
+
+function drawPill(txt, cx, cy, color, alpha){
+  if (alpha < 0.01) return;
+  g.save(); g.globalAlpha = alpha;
+  g.font = `800 40px ${FONT}`;
+  const w = g.measureText(txt).width + 70, h = 76;
+  roundRect(cx - w/2, cy - h/2, w, h, h/2);
+  g.fillStyle = color === '#FF4D6D' ? 'rgba(255,77,109,.12)' : 'rgba(56,189,248,.1)'; g.fill();
+  g.lineWidth = 3; g.strokeStyle = color; g.shadowColor = color; g.shadowBlur = 18; g.stroke();
+  g.shadowBlur = 0;
+  g.fillStyle = color; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(txt, cx, cy + 2);
+  g.restore();
+}
+
+function draw(now){
+  g.drawImage(bg, 0, 0);
+  const F = S.fade;
+
+  // ---- الهوك (أعلى الفيديو) ----
+  if (F.hook.v > 0.01){
+    g.font = `900 92px ${FONT}`;
+    let size = 92, lines = wrapLines(S.hook, 960);
+    if (lines.length > 3){ size = 78; g.font = `900 78px ${FONT}`; lines = wrapLines(S.hook, 960); }
+    const total = lines.length * size * 1.14;
+    const y0 = 345 - total / 2 + size * 0.82;
+    drawText(S.hook, W/2, y0, { size, lines, color:'#FFD166', stroke:18, glow:'rgba(255,209,102,.6)',
+      alpha:F.hook.v, scale:1 + Math.sin(now / 260) * 0.022 });
+  }
+  // ---- رقم المستوى ----
+  drawPill(S.lvText, W/2, 560, S.impossible ? '#FF4D6D' : '#38BDF8', F.lv.v);
+
+  // ---- الطاولة النيون ----
+  if (S.cups.length){
+    const ty = L.baseY + L.cupH - 4;
+    const gr = g.createLinearGradient(40, 0, W - 40, 0);
+    gr.addColorStop(0, 'rgba(0,245,212,0)'); gr.addColorStop(.25, '#00F5D4'); gr.addColorStop(.5, '#38BDF8');
+    gr.addColorStop(.75, '#00F5D4'); gr.addColorStop(1, 'rgba(0,245,212,0)');
+    g.save(); g.globalAlpha = .6; g.fillStyle = gr; g.shadowColor = '#00F5D4'; g.shadowBlur = 30;
+    g.fillRect(40, ty, W - 80, 8); g.restore();
+  }
+
+  // ---- الجواهر ثم الأكواب ----
+  S.cups.forEach(drawGem);
+  [...S.cups].sort((a, b) => a.z - b.z).forEach(c => drawCup(c, now));
+
+  // ---- الأرقام 1..N ----
+  S.nums.forEach((n, i) => {
+    if (n.v < 0.02) return;
+    const cx = slotX(i) + L.cupW / 2, r = L.numR * n.v, right = S.numRight === i;
+    g.save();
+    g.beginPath(); g.arc(cx, L.numY, r, 0, Math.PI * 2);
+    g.fillStyle = right ? '#FFD166' : '#00F5D4';
+    g.shadowColor = g.fillStyle; g.shadowBlur = right ? 40 : 24; g.fill();
+    g.shadowBlur = 0;
+    g.fillStyle = '#080C14'; g.font = `900 ${Math.round(r * 1.25)}px ${FONT}`;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(String(i + 1), cx, L.numY + r * 0.08);
+    g.restore();
+  });
+
+  // ---- نص الحالة (تحت الأكواب) ----
+  drawText(S.sub, W/2, L.numY + 22, { size:60, color:'#00F5D4', stroke:10, glow:'rgba(0,245,212,.6)', alpha:F.sub.v });
+
+  // ---- السؤال + شريط العد التنازلي ----
+  if (F.q.v > 0.01){
+    const a = F.q.v, dy = (1 - a) * 30;
+    drawText(S.q1, W/2, 1290 + dy, { size:80, color:'#F5FAFF', stroke:12, glow:'rgba(56,189,248,.6)', alpha:a, nowrap:true });
+    drawText(S.q2, W/2, 1380 + dy, { size:80, color:'#00F5D4', stroke:12, glow:'rgba(0,245,212,.6)', alpha:a, nowrap:true });
+    if (S.timer >= 0){
+      const bx = 140, by = 1425, bw = 800, bh = 34, danger = S.timer < 0.6;
+      g.save(); g.globalAlpha = a;
+      roundRect(bx, by, bw, bh, bh/2); g.fillStyle = 'rgba(255,255,255,.08)'; g.fill();
+      g.lineWidth = 2; g.strokeStyle = 'rgba(56,189,248,.4)'; g.stroke();
+      if (S.timer > 0.005){
+        const gr = g.createLinearGradient(bx, 0, bx + bw, 0);
+        gr.addColorStop(0, danger ? '#FF4D6D' : '#00F5D4'); gr.addColorStop(1, danger ? '#FFD166' : '#38BDF8');
+        roundRect(bx, by, Math.max(bh, bw * S.timer), bh, bh/2);
+        g.fillStyle = gr; g.shadowColor = danger ? '#FF4D6D' : '#00F5D4'; g.shadowBlur = 24; g.fill();
+      }
+      g.restore();
+      if (S.count){
+        const pop = 1 + 0.35 * Math.max(0, 1 - (now - S.countAt) / 280);
+        drawText(S.count, W/2, 1585, { size:120, pivotY:1542, color:'#FFD166', stroke:14, glow:'rgba(255,209,102,.8)',
+          alpha:a, scale:pop, nowrap:true });
+      }
+    }
+  }
+
+  // ---- النتيجة / الكشف ----
+  if (F.res.v > 0.01){
+    const k = Math.min(1, (now - S.resultAt) / 420);
+    const sc = 0.4 + 0.6 * (1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2));
+    const col = S.resultType === 'good' ? '#22E58B' : S.resultType === 'bad' ? '#FF4D6D' : '#FFD166';
+    drawText(S.result, W/2, 1330, { size:104, color:col, stroke:16, glow:col, glowBlur:36,
+      alpha:F.res.v, scale:sc, nowrap:true });
+    drawText(S.resultSub, W/2, 1450, { size:60, color:'#F5FAFF', stroke:10, glow:'rgba(56,189,248,.6)', alpha:F.res.v });
+  }
+
+  // ---- الشريط السفلي الثابت (فيديو الاستوديو) ----
+  if (F.banner.v > 0.01){
+    const pulse = (Math.sin(now / 300) + 1) / 2;
+    g.save(); g.globalAlpha = F.banner.v;
+    roundRect(60, 1615, 960, 112, 56);
+    const gr = g.createLinearGradient(60, 0, 1020, 0);
+    gr.addColorStop(0, '#00F5D4'); gr.addColorStop(1, '#38BDF8');
+    g.fillStyle = gr; g.shadowColor = '#00F5D4'; g.shadowBlur = 20 + pulse * 30; g.fill();
+    g.restore();
+    g.save(); g.globalAlpha = F.banner.v;
+    g.font = `900 46px ${FONT}`;
+    let fs = 46; while (g.measureText(TEXT.banner).width > 900 && fs > 30){ fs -= 2; g.font = `900 ${fs}px ${FONT}`; }
+    g.fillStyle = '#080C14'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(TEXT.banner, W/2, 1673);
+    g.restore();
+  }
+
+  // ---- العلامة المائية ----
+  if (CONFIG.watermark){
+    g.save(); g.font = `800 34px ${FONT}`; g.fillStyle = 'rgba(255,255,255,.32)';
+    g.textAlign = 'center'; g.fillText(CONFIG.watermark, W/2, 1810); g.restore();
+  }
+
+  drawParticles();
+
+  if (S.flash > 0.01){ g.save(); g.globalAlpha = S.flash; g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.restore(); }
+}
+
+/* ---- تحديث القيم المتحركة كل إطار ---- */
+function update(dt){
+  const k = 1 - Math.exp(-dt * 10), kl = 1 - Math.exp(-dt * 13);
+  Object.values(S.fade).forEach(f => f.v += (f.t - f.v) * k);
+  S.cups.forEach(c => { c.lift += (c.liftT - c.lift) * kl; if (c.shake > 0) c.shake = Math.max(0, c.shake - dt * 2.2); });
+  S.nums.forEach(n => n.v += (n.t - n.v) * (1 - Math.exp(-dt * 16)));
+  S.flash = Math.max(0, S.flash - dt * 1.6);
+  updateParticles(dt);
+}
+
+let lastT = performance.now();
+function frame(now){
+  const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
+  update(dt); draw(now);
+  requestAnimationFrame(frame);
+}
+
+/* =====================================================================
+   K) قصاصات الاحتفال
+   ===================================================================== */
+const COLORS = ['#00F5D4', '#38BDF8', '#FFD166', '#FF4D6D', '#FFFFFF', '#A78BFA'];
+function burstAt(cupId){
+  const c = S.cups[cupId];
+  const cx = c.x + L.cupW / 2, cy = L.baseY + L.cupH * 0.5;
+  for (let i = 0; i < 160; i++){
+    const a = rand(-Math.PI, 0), sp = rand(500, 1500);
+    S.parts.push({ x:cx, y:cy, vx:Math.cos(a) * sp * rand(.4, 1.1), vy:Math.sin(a) * sp - rand(200, 600),
+      s:rand(12, 24), r:rand(0, 6), vr:rand(-8, 8), c:COLORS[randInt(COLORS.length)], life:rand(1.4, 2.2) });
+  }
+  for (let i = 0; i < 110; i++){
+    S.parts.push({ x:rand(0, W), y:rand(-300, -20), vx:rand(-80, 80), vy:rand(200, 600),
+      s:rand(12, 22), r:rand(0, 6), vr:rand(-5, 5), c:COLORS[randInt(COLORS.length)], life:rand(2, 3) });
+  }
+}
+function updateParticles(dt){
+  S.parts = S.parts.filter(p => p.life > 0 && p.y < H + 40);
+  S.parts.forEach(p => { p.vy += 1700 * dt; p.vx *= 0.99; p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt; p.life -= dt; });
+}
+function drawParticles(){
+  S.parts.forEach(p => {
+    g.save(); g.translate(p.x, p.y); g.rotate(p.r);
+    g.globalAlpha = Math.min(1, p.life / 0.5); g.fillStyle = p.c;
+    g.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2);
+    g.restore();
+  });
+}
+
+/* =====================================================================
+   L) حركات الخلط
+   ===================================================================== */
+async function swapSlots(sa, sb, ms, feint = false){
+  const A = S.cups[cupAtSlot(sa)], B = S.cups[cupAtSlot(sb)];
   const xa = slotX(sa), xb = slotX(sb), y0 = L.baseY;
   const arc = Math.min(Math.abs(xb - xa) * 0.32, L.cupH * 0.75);
-  A.el.style.zIndex = 7; B.el.style.zIndex = 6;
-  SFX.whoosh(ms);
+  A.z = 2; B.z = 1;
+  AUDIO.whoosh(ms);
   await tween(ms, t => {
-    // الخدعة: يبدأ التبديل ثم يرجع لمكانه
-    const p = feint ? Math.sin(Math.PI * t) * 0.38 : ease(t);
+    const p = feint ? Math.sin(Math.PI * t) * 0.38 : ease(t);   // الخدعة: نصف حركة ثم رجوع
     const s = Math.sin(Math.PI * p);
-    setXY(A, lerp(xa, xb, p), y0 - arc * s);
-    setXY(B, lerp(xb, xa, p), y0 + arc * 0.4 * s);
+    A.x = lerp(xa, xb, p); A.y = y0 - arc * s;
+    B.x = lerp(xb, xa, p); B.y = y0 + arc * 0.4 * s;
   });
-  A.el.style.zIndex = 5; B.el.style.zIndex = 5;
-  if (!feint){ slotOf[ca] = sb; slotOf[cb] = sa; }
-  setXY(A, slotX(slotOf[ca]), y0);
-  setXY(B, slotX(slotOf[cb]), y0);
+  A.z = B.z = 0;
+  if (!feint){ S.slotOf[A.id] = sb; S.slotOf[B.id] = sa; }
+  A.x = slotX(S.slotOf[A.id]); A.y = y0;
+  B.x = slotX(S.slotOf[B.id]); B.y = y0;
 }
 
-// اختيار خانتين عشوائيتين مختلفتين (تجنب تكرار نفس الزوج)
 let lastPair = '';
 function randomPair(n){
   let a, b, key, guard = 0;
-  do {
-    a = randInt(n); b = randInt(n);
-    key = Math.min(a,b) + '-' + Math.max(a,b);
-    guard++;
-  } while ((a === b || key === lastPair) && guard < 50);
-  lastPair = key;
-  return [a, b];
+  do { a = randInt(n); b = randInt(n); key = Math.min(a, b) + '-' + Math.max(a, b); guard++; }
+  while ((a === b || key === lastPair) && guard < 50);
+  lastPair = key; return [a, b];
 }
 
-async function shuffle(lv, token){
-  const n = lv.cups;
+async function shuffle(lv){
   for (let i = 0; i < lv.moves; i++){
-    if (token !== roundToken) return;
     const k = lv.moves > 1 ? i / (lv.moves - 1) : 1;
-    const ms = lerp(lv.speedStart, lv.speedEnd, k * k);  // تسارع تدريجي
-    const [a, b] = randomPair(n);
+    MUSIC.set(0.3 + 0.6 * k);                              // الموسيقى تتسارع مع الحركة
+    const ms = lerp(lv.speedStart, lv.speedEnd, k * k);
+    const [a, b] = randomPair(lv.cups);
     await swapSlots(a, b, ms);
-
-    // حركات الخداع (المستوى 4 وما فوق)
     if (lv.fakes > 0 && Math.random() < lv.fakes && i < lv.moves - 1){
-      if (Math.random() < 0.55){
-        const [fa, fb] = randomPair(n);
-        await swapSlots(fa, fb, ms * 0.9, true);   // تمويه
-      } else {
-        await sleep(rand(320, 620));               // توقف مفاجئ
-      }
-    } else {
-      await sleep(ms * 0.08);
-    }
+      if (Math.random() < 0.55){ const [fa, fb] = randomPair(lv.cups); await swapSlots(fa, fb, ms * 0.9, true); }
+      else await sleep(rand(320, 620));                    // توقف مفاجئ
+    } else await sleep(ms * 0.08);
   }
 }
 
-/* =============================================================
-   J) واجهة المستخدم (نصوص ولوحات)
-   ============================================================= */
-function setHook(str){
-  const hook = $('hook');
-  hook.innerHTML = '';
-  str.split('\n').forEach((line, i) => {
-    const s = document.createElement('span');
-    s.className = i === 0 ? 'l1' : 'l2';
-    s.textContent = line;
-    hook.appendChild(s);
-  });
-}
-const show = (id, on=true) => $(id).classList.toggle('show', on);
-function setSub(txt){ $('sub').textContent = txt; show('sub', !!txt); }
-function setResult(txt, cls){
-  const r = $('result');
-  r.className = cls || '';
-  r.textContent = txt;
-  void r.offsetWidth;
-  if (txt) r.classList.add('show');
-}
-function toast(msg){
-  const t = $('toast');
-  t.textContent = msg; t.classList.add('show');
-  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 1800);
-}
-function hookFor(lv){ return lv.tier === 3 ? TEXT.hookTier3 : lv.tier === 2 ? TEXT.hookTier2 : TEXT.hookTier1; }
-function tierName(lv){ return lv.tier === 3 ? TEXT.tier3 : lv.tier === 2 ? TEXT.tier2 : TEXT.tier1; }
+/* =====================================================================
+   M) تسلسل الجولة
+   auto = true  → وضع الفيديو: عد تنازلي 5 ثوانٍ ثم كشف تلقائي
+   auto = false → وضع اللعب: ينتظر ضغطة الزائر
+   ===================================================================== */
+const tierName = lv => lv.tier === 3 ? TEXT.tier3 : lv.tier === 2 ? TEXT.tier2 : TEXT.tier1;
+const currentHook = () => HOOKS[levelIdx][hookIdx[levelIdx] % HOOKS[levelIdx].length];
 
-function updateTopbar(){
-  $('modeBtn').textContent = mode === 'video' ? '🎬 VIDEO' : '🎮 PLAY';
-  $('scoreChip').style.display = mode === 'play' ? '' : 'none';
-  $('scoreChip').textContent = '⭐ ' + score;
-  $('muteBtn').textContent = SFX.muted ? '🔇' : '🔊';
+function resetTexts(){
+  S.sub = ''; S.q1 = ''; S.q2 = ''; S.timer = -1; S.count = '';
+  S.result = ''; S.resultSub = ''; S.pickable = false;
+  ['sub', 'q', 'res'].forEach(k => fadeTo(k, 0));
 }
 
-function renderLevelGrid(){
-  const g = $('levelGrid');
-  g.innerHTML = '';
-  LEVELS.forEach((lv, i) => {
-    const b = document.createElement('button');
-    const locked = mode === 'play' && i >= unlocked;
-    b.className = `lvBtn t${lv.tier}` + (i === levelIdx ? ' sel' : '') + (locked ? ' locked' : '');
-    b.textContent = locked ? '🔒' : (i + 1);
-    b.addEventListener('click', () => { SFX.init(); SFX.tick(); selectLevel(i); });
-    g.appendChild(b);
-  });
-  $('hint').textContent = mode === 'video' ? TEXT.hintVideo : TEXT.hintPlay;
-}
-
-function selectLevel(i){
-  levelIdx = i;
-  renderLevelGrid();
-  prepareIdleBoard();
-}
-
-// الشاشة قبل البدء: الأكواب مقلوبة والجوهرة مخفية
-function prepareIdleBoard(){
+function idleScene(){
   const lv = LEVELS[levelIdx];
   buildCups(lv.cups);
-  setHook(hookFor(lv));
-  show('hook', true);
-  $('lvTag').textContent = `LEVEL ${levelIdx + 1} • ${tierName(lv)}`;
-  $('lvTag').classList.toggle('impossible', lv.tier === 3);
-  show('lvTag', true);
-  setSub(''); setResult('');
-  show('question', false); show('cta', false);
+  resetTexts();
+  S.hook = currentHook(); fadeTo('hook', 1);
+  S.lvText = `LEVEL ${levelIdx + 1} • ${tierName(lv)}`; S.impossible = lv.tier === 3; fadeTo('lv', 1);
+  fadeTo('banner', studio ? 1 : 0);
 }
 
-function showStartPanel(){
-  $('endPanel').classList.add('hidden');
-  $('startPanel').classList.remove('hidden');
-  $('topbar').classList.remove('hidden');
-  $('modeBtn').disabled = false;
-  renderLevelGrid();
-  prepareIdleBoard();
-}
-
-/* =============================================================
-   K) تسلسل الجولة الكامل
-   ============================================================= */
-let roundToken = 0;
-
-async function startRound(){
-  SFX.init();
-  if (running) return;
+async function runRound(auto){
+  AUDIO.init();
   running = true;
-  const token = ++roundToken;
   const lv = LEVELS[levelIdx];
-
-  // إخفاء كل الأزرار لشاشة نظيفة
-  $('startPanel').classList.add('hidden');
-  $('endPanel').classList.add('hidden');
-  if (mode === 'video') $('topbar').classList.add('hidden');
-  $('modeBtn').disabled = true;
-  stage.classList.remove('pickable');
-  canPick = false;
-
   buildCups(lv.cups);
-  setResult(''); show('question', false); show('cta', false);
-  slotNums.forEach(s => s.classList.remove('show','right'));
+  resetTexts();
+  S.hook = currentHook(); fadeTo('hook', 1);
+  S.lvText = `LEVEL ${levelIdx + 1} • ${tierName(lv)}`; S.impossible = lv.tier === 3; fadeTo('lv', 1);
+  fadeTo('banner', auto && studio ? 1 : 0);
 
   // توزيع الجواهر
-  targetCup = randInt(lv.cups);
-  decoyCup = -1;
-  units.forEach(u => { u.gem.textContent = ''; u.gem.classList.remove('gold'); });
+  targetCup = randInt(lv.cups); decoyCup = -1;
   if (lv.twoGems){
     do { decoyCup = randInt(lv.cups); } while (decoyCup === targetCup);
-    units[targetCup].gem.textContent = '👑';
-    units[targetCup].gem.classList.add('gold');
-    units[decoyCup].gem.textContent = '💎';
-  } else {
-    units[targetCup].gem.textContent = '💎';
-  }
+    S.cups[targetCup].gem = '👑'; S.cups[targetCup].gold = true;
+    S.cups[decoyCup].gem = '💎';
+  } else S.cups[targetCup].gem = '💎';
 
-  setHook(hookFor(lv)); show('hook', true);
-  $('lvTag').textContent = `LEVEL ${levelIdx + 1} • ${tierName(lv)}`;
-  $('lvTag').classList.toggle('impossible', lv.tier === 3);
-  show('lvTag', true);
+  MUSIC.start(0.1);
 
-  // 1) عرض مكان الجوهرة
-  await sleep(350);
-  SFX.lift(); liftAll(true);
-  setSub(lv.twoGems ? TEXT.memorizeGold : TEXT.memorize);
+  // 1) عرض الجوهرة
+  await sleep(400);
+  AUDIO.lift(); liftAll(true);
+  S.sub = lv.twoGems ? TEXT.memorizeGold : TEXT.memorize; fadeTo('sub', 1);
   await sleep(CONFIG.memorizeMs);
-  if (token !== roundToken) return;
 
   // 2) إنزال الأكواب
-  SFX.drop(); liftAll(false);
-  await sleep(550);
-  setSub(TEXT.watch);
+  AUDIO.drop(); liftAll(false);
+  MUSIC.set(0.22);
   await sleep(500);
+  S.sub = TEXT.watch;
+  await sleep(550);
 
   // 3) الخلط
-  await shuffle(lv, token);
-  if (token !== roundToken) return;
-  setSub('');
+  await shuffle(lv);
+  fadeTo('sub', 0);
 
-  // 4) إظهار الأرقام
-  await sleep(250);
-  for (let i = 0; i < slotNums.length; i++){
-    slotNums[i].classList.add('show'); SFX.pop();
-    await sleep(90);
-  }
+  // 4) الأرقام
+  await sleep(220);
+  for (let i = 0; i < lv.cups; i++){ S.nums[i].t = 1; AUDIO.pop(); await sleep(85); }
 
-  if (mode === 'video') await videoQuestion(token);
-  else playQuestion();
+  if (auto) await autoQuestion(lv);
+  else playQuestion(lv);
 }
 
-/* ----- وضع التصوير: سؤال + عد تنازلي + كشف تلقائي ----- */
-async function videoQuestion(token){
-  $('qText').innerHTML = TEXT.questionVideo;
-  $('timer').style.display = '';
-  $('timer').classList.remove('danger');
-  $('count').textContent = '';
-  show('question', true);
-
+/* ---- وضع الفيديو: سؤال + عد تنازلي + كشف ---- */
+async function autoQuestion(lv){
+  S.q1 = TEXT.qVideo1; S.q2 = TEXT.qVideo2.replace('{n}', lv.cups);
+  S.timer = 1; fadeTo('q', 1);
+  MUSIC.set(1); MUSIC.riser(CONFIG.thinkTimeMs / 1000);   // ذروة التوتر
   const total = CONFIG.thinkTimeMs;
-  const bar = $('timer').querySelector('i');
-  const count = $('count');
   let lastSec = 99;
   await tween(total, t => {
     const left = total * (1 - t);
-    bar.style.width = ((1 - t) * 100) + '%';
+    S.timer = 1 - t;
     const sec = Math.ceil(left / 1000);
-    if (left <= 3000 && sec !== lastSec && sec > 0){   // بيب آخر 3 ثوانٍ
-      lastSec = sec;
-      SFX.beep(false);
-      count.textContent = sec;
-      count.classList.remove('pop'); void count.offsetWidth; count.classList.add('pop');
-      $('timer').classList.add('danger');
+    if (sec !== lastSec && sec > 0){
+      lastSec = sec; S.count = String(sec); S.countAt = performance.now();
+      AUDIO.beep(false);
     }
   });
-  if (token !== roundToken) return;
-  count.textContent = '';
-  show('question', false);
-  await revealAnswer(true);
-
-  // CTA للفيديو ثم أزرار صغيرة بعد قليل
-  $('cta').innerHTML = TEXT.ctaVideo;
-  show('cta', true);
-  await sleep(3200);
-  if (token !== roundToken) return;
-  show('cta', false);
-  showEndPanel('video');
+  S.count = ''; fadeTo('q', 0);
+  MUSIC.stop();
+  await reveal(true);
+  await sleep(CONFIG.endHoldMs);
+  running = false;
 }
 
-/* ----- الكشف عن الإجابة مع احتفال ----- */
-async function revealAnswer(celebrate){
-  const n = slotOf[targetCup] + 1;
-  SFX.beep(true);
-  flash();
+async function reveal(celebrate){
+  const n = S.slotOf[targetCup] + 1;
+  AUDIO.beep(true);
+  S.flash = 0.45;
   liftCup(targetCup, true);
-  units[targetCup].el.classList.add('win');
-  slotNums[n - 1].classList.add('right');
+  S.cups[targetCup].win = true;
+  S.numRight = n - 1;
   if (celebrate){
-    SFX.chime();
-    burstAt(targetCup);
-    setResult(TEXT.revealVideo.replace('{n}', n), 'reveal');
+    AUDIO.chime(); burstAt(targetCup);
+    S.result = TEXT.reveal.replace('{n}', n); S.resultSub = TEXT.revealSub;
+    S.resultType = 'reveal'; S.resultAt = performance.now(); fadeTo('res', 1);
   }
   await sleep(800);
-  // كشف باقي الأكواب (ليظهر مكان 💎 العادية في المستحيل)
-  units.forEach(u => { if (u.id !== targetCup) liftCup(u.id, true); });
+  S.cups.forEach(c => { if (c.id !== targetCup) c.liftT = 1; });
 }
 
-/* ----- وضع اللعب: انتظار ضغطة المستخدم ----- */
-function playQuestion(){
-  const gem = LEVELS[levelIdx].twoGems ? '👑' : '💎';
-  $('qText').innerHTML = TEXT.questionPlay.replace('{gem}', gem);
-  $('timer').style.display = 'none';
-  $('count').textContent = '';
-  show('question', true);
-  stage.classList.add('pickable');
-  canPick = true;
+/* ---- وضع اللعب: انتظار ضغطة الزائر ---- */
+function playQuestion(lv){
+  S.q1 = TEXT.qPlay1; S.q2 = TEXT.qPlay2.replace('{gem}', lv.twoGems ? '👑' : '💎');
+  S.timer = -1; fadeTo('q', 1);
+  MUSIC.set(0.6);
+  S.pickable = true;
 }
 
 async function onPick(id){
-  if (!canPick || mode !== 'play') return;
-  canPick = false;
-  stage.classList.remove('pickable');
-  show('question', false);
-
-  const correct = id === targetCup;
-  SFX.lift();
-  liftCup(id, true);
-
-  if (correct){
-    units[id].el.classList.add('win');
-    slotNums[slotOf[id]].classList.add('right');
-    score += CONFIG.pointsPerWin;
-    unlocked = Math.max(unlocked, Math.min(LEVELS.length, levelIdx + 2));
-    writeSave();
-    updateTopbar();
-    SFX.chime(); flash(); burstAt(id);
-    const last = levelIdx === LEVELS.length - 1;
-    setResult(last ? TEXT.allDone : TEXT.win.replace('{p}', CONFIG.pointsPerWin), 'good');
-    await sleep(700);
-    units.forEach(u => { if (u.id !== id) liftCup(u.id, true); });
-    await sleep(500);
-    showEndPanel('win');
-  } else {
-    units[id].el.classList.add('lose','shake');
-    SFX.wrong();
-    setResult(TEXT.lose, 'bad');
-    await sleep(700);
-    await revealAnswer(false);
-    await sleep(400);
-    showEndPanel('lose');
-  }
-}
-
-/* ----- لوحة نهاية المستوى ----- */
-function showEndPanel(kind){
-  running = false;
-  $('topbar').classList.remove('hidden');
-  $('modeBtn').disabled = false;
-  const next = $('nextBtn'), retry = $('retryBtn'), share = $('shareBtn');
+  if (!S.pickable) return;
+  S.pickable = false;
+  fadeTo('q', 0);
+  MUSIC.stop();
+  AUDIO.lift(); liftCup(id, true);
+  const n = S.slotOf[targetCup] + 1;
   const isLast = levelIdx === LEVELS.length - 1;
 
-  if (kind === 'video'){
-    next.style.display = '';
-    next.textContent = isLast ? TEXT.playAgain : TEXT.next;
-    retry.textContent = TEXT.replay;
-    share.style.display = 'none';
-  } else if (kind === 'win'){
-    next.style.display = '';
-    next.textContent = isLast ? TEXT.playAgain : TEXT.next;
-    retry.textContent = TEXT.replay;
-    share.style.display = '';
-  } else { // lose
-    next.style.display = 'none';
-    retry.textContent = TEXT.tryAgain;
-    share.style.display = '';
+  if (id === targetCup){
+    S.cups[id].win = true; S.numRight = n - 1;
+    score += CONFIG.pointsPerWin;
+    unlocked = Math.max(unlocked, Math.min(LEVELS.length, levelIdx + 2));
+    writeSave(); updateTopbar();
+    AUDIO.chime(); S.flash = 0.4; burstAt(id);
+    S.result = isLast ? TEXT.allDone : TEXT.win.replace('{p}', CONFIG.pointsPerWin);
+    S.resultSub = TEXT.winSub.replace('{lv}', levelIdx + 1);
+    S.resultType = 'good'; S.resultAt = performance.now(); fadeTo('res', 1);
+    await sleep(700);
+    S.cups.forEach(c => { if (c.id !== id) c.liftT = 1; });
+    await sleep(500);
+    showPlayEnd(true);
+  } else {
+    S.cups[id].lose = true; S.cups[id].shake = 1;
+    AUDIO.wrong();
+    S.result = TEXT.lose; S.resultSub = TEXT.loseSub.replace('{n}', n);
+    S.resultType = 'bad'; S.resultAt = performance.now(); fadeTo('res', 1);
+    await sleep(700);
+    await reveal(false);
+    await sleep(400);
+    showPlayEnd(false);
   }
-  $('endPanel').classList.remove('hidden');
+  running = false;
 }
 
-/* =============================================================
-   L) المؤثرات البصرية: قصاصات احتفالية + وميض
-   ============================================================= */
-const fx = $('fx'), fctx = fx.getContext('2d');
-let parts = [], fxRunning = false;
-function resizeFx(){
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  fx.width = L.sw * dpr; fx.height = L.sh * dpr;
-  fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-}
-function burstAt(cupId){
-  const u = units[cupId];
-  const cx = slotX(slotOf[cupId]) + L.cupW / 2;
-  const cy = L.baseY + L.cupH * 0.6;
-  const colors = ['#00F5D4','#38BDF8','#FFD166','#FF4D6D','#FFFFFF','#A78BFA'];
-  for (let i = 0; i < 140; i++){
-    const a = rand(-Math.PI, 0), sp = rand(4, 13);
-    parts.push({ x:cx, y:cy, vx:Math.cos(a)*sp*rand(.4,1.2), vy:Math.sin(a)*sp - rand(2,5),
-      s:rand(4,9), r:rand(0,6), vr:rand(-.3,.3), c:colors[randInt(colors.length)], life:rand(70,120) });
+// تحويل ضغطة الشاشة إلى إحداثيات الكانفاس
+cv.addEventListener('pointerdown', e => {
+  if (!S.pickable) return;
+  const r = cv.getBoundingClientRect();
+  const x = (e.clientX - r.left) * W / r.width, y = (e.clientY - r.top) * H / r.height;
+  for (const c of S.cups){
+    if (x >= c.x - 10 && x <= c.x + L.cupW + 10 && y >= c.y - L.cupH * 0.3 && y <= c.y + L.cupH * 1.15){
+      e.preventDefault(); onPick(c.id); return;
+    }
   }
-  // قصاصات من الأعلى
-  for (let i = 0; i < 80; i++){
-    parts.push({ x:rand(0, L.sw), y:rand(-80, -10), vx:rand(-1,1), vy:rand(2,5),
-      s:rand(4,8), r:rand(0,6), vr:rand(-.2,.2), c:colors[randInt(colors.length)], life:rand(110,170) });
-  }
-  if (!fxRunning){ fxRunning = true; requestAnimationFrame(fxLoop); }
-  void u;
-}
-function fxLoop(){
-  fctx.clearRect(0, 0, L.sw, L.sh);
-  parts = parts.filter(p => p.life > 0 && p.y < L.sh + 20);
-  parts.forEach(p => {
-    p.vy += 0.28; p.vx *= 0.99; p.x += p.vx; p.y += p.vy; p.r += p.vr; p.life--;
-    fctx.save();
-    fctx.translate(p.x, p.y); fctx.rotate(p.r);
-    fctx.globalAlpha = Math.min(1, p.life / 30);
-    fctx.fillStyle = p.c;
-    fctx.fillRect(-p.s/2, -p.s/4, p.s, p.s/2);
-    fctx.restore();
-  });
-  if (parts.length) requestAnimationFrame(fxLoop);
-  else { fxRunning = false; fctx.clearRect(0, 0, L.sw, L.sh); }
-}
-function flash(){
-  const f = $('flash');
-  f.style.transition = 'none'; f.style.opacity = '.35';
-  requestAnimationFrame(() => { f.style.transition = 'opacity .5s'; f.style.opacity = '0'; });
+});
+
+/* =====================================================================
+   N) تصدير الفيديو — MediaRecorder (كانفاس 60fps + صوت)
+   ===================================================================== */
+function pickMime(){
+  if (!window.MediaRecorder) return null;
+  const list = [
+    'video/mp4;codecs=avc1.64002A,mp4a.40.2',
+    'video/mp4;codecs=avc1.4D002A,mp4a.40.2',
+    'video/mp4;codecs=avc1,mp4a',
+    'video/mp4',
+    'video/webm;codecs=vp9,opus',
+    'video/webm;codecs=vp8,opus',
+    'video/webm'
+  ];
+  return list.find(m => { try { return MediaRecorder.isTypeSupported(m); } catch(e){ return false; } }) || '';
 }
 
-/* =============================================================
-   M) المشاركة (نسخ الرابط)
-   ============================================================= */
-async function shareGame(){
-  const url = CONFIG.gameUrl || location.href.split('#')[0];
-  const text = TEXT.shareText.replace('{lv}', levelIdx + 1);
+async function exportVideo(){
+  if (running) return;
+  if (!cv.captureStream || !window.MediaRecorder){
+    alert('This browser cannot export video. Use Chrome on Android or desktop.');
+    return;
+  }
+  AUDIO.init();
+  try { await AUDIO.ctx.resume(); } catch(e){}
+  try { await document.fonts.load(`900 92px Montserrat`); } catch(e){}
+
+  const mime = pickMime();
+  const stream = cv.captureStream(CONFIG.fps);
+  if (AUDIO.recDest) AUDIO.recDest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
+  const opts = { videoBitsPerSecond:CONFIG.videoBitrate, audioBitsPerSecond:192000 };
+  if (mime) opts.mimeType = mime;
+  let rec;
+  try { rec = new MediaRecorder(stream, opts); }
+  catch(e){ rec = new MediaRecorder(stream); }
+
+  const chunks = [];
+  rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  const stopped = new Promise(r => rec.onstop = r);
+
+  // إخفاء كل الأزرار + مؤشر REC (خارج الكانفاس فلا يظهر بالفيديو)
+  setStudioUI(false);
+  idleScene();
+  const t0 = performance.now();
+  $('rec').classList.add('on');
+  const recTimer = setInterval(() => {
+    const s = Math.floor((performance.now() - t0) / 1000);
+    $('recT').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  }, 250);
+
+  rec.start(250);
+  await sleep(600);                  // لقطة افتتاحية نظيفة مع الهوك
+  await runRound(true);
+  rec.stop();
+  await stopped;
+  clearInterval(recTimer);
+  $('rec').classList.remove('on');
+  stream.getVideoTracks().forEach(t => t.stop());
+
+  const type = rec.mimeType || mime || 'video/webm';
+  const ext = type.includes('mp4') ? 'mp4' : 'webm';
+  const blob = new Blob(chunks, { type });
+  lastVideo = { blob, name:`track-diamond-level-${levelIdx + 1}.${ext}`, type };
+  downloadVideo();
+  toast(TEXT.saved);
+  setStudioUI(true);
+  $('afterRow').style.display = '';
+  $('shareVidBtn').style.display = canShareFile() ? '' : 'none';
+}
+
+function downloadVideo(){
+  if (!lastVideo) return;
+  const url = URL.createObjectURL(lastVideo.blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = lastVideo.name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+function canShareFile(){
+  if (!lastVideo || !navigator.canShare) return false;
+  try { return navigator.canShare({ files:[new File([lastVideo.blob], lastVideo.name, { type:lastVideo.type })] }); }
+  catch(e){ return false; }
+}
+async function shareVideo(){
+  if (!lastVideo) return;
   try {
-    if (navigator.share){ await navigator.share({ title:'Track The Diamond 💎', text, url }); return; }
-  } catch(e){ if (e && e.name === 'AbortError') return; }
+    await navigator.share({ files:[new File([lastVideo.blob], lastVideo.name, { type:lastVideo.type })],
+      title:'Track The Diamond 💎' });
+  } catch(e){}
+}
+
+/* =====================================================================
+   O) واجهة الأزرار (HTML فوق الكانفاس)
+   ===================================================================== */
+function toast(msg){
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2000);
+}
+function updateTopbar(){
+  $('scoreChip').textContent = '⭐ ' + score;
+  $('scoreChip').style.display = studio ? 'none' : '';
+  $('muteBtn').textContent = AUDIO.muted ? '🔇' : '🔊';
+}
+function renderGrid(el, locking){
+  el.innerHTML = '';
+  LEVELS.forEach((lv, i) => {
+    const b = document.createElement('button');
+    const locked = locking && i >= unlocked;
+    b.className = `lvBtn t${lv.tier}` + (i === levelIdx ? ' sel' : '') + (locked ? ' locked' : '');
+    b.textContent = locked ? '🔒' : i + 1;
+    b.addEventListener('click', () => {
+      AUDIO.init(); AUDIO.pop();
+      levelIdx = i; renderGrids(); idleScene();
+    });
+    el.appendChild(b);
+  });
+}
+function renderGrids(){ renderGrid($('playGrid'), true); renderGrid($('studioGrid'), false); }
+
+function hideAllPanels(){ ['playStart', 'playEnd', 'studio'].forEach(id => $(id).classList.add('hidden')); }
+
+function setStudioUI(show){
+  hideAllPanels();
+  $('topbar').classList.toggle('hidden', !show);
+  if (show) $('studio').classList.remove('hidden');
+}
+
+function showPlayStart(){
+  hideAllPanels();
+  $('topbar').classList.remove('hidden');
+  $('playStart').classList.remove('hidden');
+  renderGrids(); idleScene();
+}
+
+function showPlayEnd(won){
+  const isLast = levelIdx === LEVELS.length - 1;
+  $('nextBtn').style.display = won ? '' : 'none';
+  $('nextBtn').textContent = isLast ? TEXT.playAgain : TEXT.next;
+  $('retryBtn').textContent = won ? TEXT.replay : TEXT.tryAgain;
+  $('topbar').classList.remove('hidden');
+  $('playEnd').classList.remove('hidden');
+}
+
+function enterStudio(on){
+  studio = on;
+  MUSIC.stop(true);
+  updateTopbar(); renderGrids();
+  if (studio){ idleScene(); setStudioUI(true); $('afterRow').style.display = lastVideo ? '' : 'none'; }
+  else showPlayStart();
+}
+
+/* ---- أزرار وضع اللعب ---- */
+$('startBtn').addEventListener('click', () => {
+  if (running) return;
+  hideAllPanels(); runRound(false);
+});
+$('nextBtn').addEventListener('click', () => {
+  if (running) return;
+  levelIdx = levelIdx >= LEVELS.length - 1 ? 0 : levelIdx + 1;
+  hookIdx[levelIdx] = randInt(HOOKS[levelIdx].length);
+  hideAllPanels(); runRound(false);
+});
+$('retryBtn').addEventListener('click', () => { if (running) return; hideAllPanels(); runRound(false); });
+$('menuBtn').addEventListener('click', () => { if (!running) showPlayStart(); });
+$('shareBtn').addEventListener('click', async () => {
+  const url = CONFIG.gameUrl || location.origin + location.pathname;
+  const text = TEXT.shareText.replace('{lv}', levelIdx + 1);
+  try { if (navigator.share){ await navigator.share({ title:'Track The Diamond 💎', text, url }); return; } }
+  catch(e){ if (e && e.name === 'AbortError') return; }
   const full = text + ' ' + url;
   try { await navigator.clipboard.writeText(full); toast(TEXT.copied); return; } catch(e){}
-  // طريقة احتياطية للمتصفحات القديمة / WebView
-  const ta = document.createElement('textarea');
-  ta.value = full; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  const ta = document.createElement('textarea'); ta.value = full; ta.style.position = 'fixed'; ta.style.opacity = '0';
   document.body.appendChild(ta); ta.select();
   try { document.execCommand('copy'); toast(TEXT.copied); } catch(e){}
   ta.remove();
-}
-
-/* =============================================================
-   N) ربط الأزرار
-   ============================================================= */
-$('startBtn').textContent = TEXT.start;
-$('startBtn').addEventListener('click', startRound);
-
-$('nextBtn').addEventListener('click', () => {
-  SFX.tick();
-  levelIdx = levelIdx >= LEVELS.length - 1 ? 0 : levelIdx + 1;
-  startRound();
 });
-$('retryBtn').addEventListener('click', () => { SFX.tick(); startRound(); });
-$('shareBtn').addEventListener('click', () => { SFX.tick(); shareGame(); });
-$('menuBtn').addEventListener('click', () => { SFX.tick(); showStartPanel(); });
 
-$('modeBtn').addEventListener('click', () => {
+/* ---- أزرار الاستوديو ---- */
+$('hookBtn').addEventListener('click', () => {
+  AUDIO.init(); AUDIO.pop();
+  hookIdx[levelIdx] = (hookIdx[levelIdx] + 1) % HOOKS[levelIdx].length;
+  S.hook = currentHook();
+});
+$('previewBtn').addEventListener('click', async () => {
   if (running) return;
-  SFX.init(); SFX.tick();
-  mode = mode === 'video' ? 'play' : 'video';
-  if (mode === 'play' && levelIdx >= unlocked) levelIdx = unlocked - 1;
-  updateTopbar();
-  showStartPanel();
+  setStudioUI(false);
+  await runRound(true);
+  setStudioUI(true);
 });
+$('exportBtn').addEventListener('click', exportVideo);
+$('dlBtn').addEventListener('click', downloadVideo);
+$('shareVidBtn').addEventListener('click', shareVideo);
+$('exitStudio').addEventListener('click', () => { if (!running) enterStudio(false); });
 
-$('muteBtn').addEventListener('click', () => { SFX.init(); SFX.toggleMute(); updateTopbar(); });
-
+/* ---- أزرار عامة ---- */
+$('muteBtn').addEventListener('click', () => { AUDIO.init(); AUDIO.setMuted(!AUDIO.muted); updateTopbar(); });
 $('fsBtn').addEventListener('click', () => {
   const d = document, el = d.documentElement;
   try {
-    if (!d.fullscreenElement && !d.webkitFullscreenElement){
-      (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
-    } else {
-      (d.exitFullscreen || d.webkitExitFullscreen).call(d);
-    }
+    if (!d.fullscreenElement && !d.webkitFullscreenElement) (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
+    else (d.exitFullscreen || d.webkitExitFullscreen).call(d);
   } catch(e){}
 });
 
-// اختصارات لوحة المفاتيح للتصوير من الكمبيوتر: Space = START / Enter = NEXT
-window.addEventListener('keydown', e => {
-  if (e.code === 'Space' && !running && !$('startPanel').classList.contains('hidden')){ e.preventDefault(); startRound(); }
-  if (e.code === 'Enter' && !running && !$('endPanel').classList.contains('hidden')) $('nextBtn').click();
+// 3 ضغطات سريعة على الزاوية العليا اليسرى = فتح/إغلاق الاستوديو
+let secretTaps = [];
+$('secret').addEventListener('pointerdown', () => {
+  const now = Date.now();
+  secretTaps = secretTaps.filter(t => now - t < 900); secretTaps.push(now);
+  if (secretTaps.length >= 3 && !running){ secretTaps = []; enterStudio(!studio); }
 });
 
+/* =====================================================================
+   P) ملاءمة الشاشة (الكانفاس دائماً 1080x1920 داخلياً)
+   ===================================================================== */
+function resize(){
+  const s = Math.min(window.innerWidth / W, window.innerHeight / H);
+  const cw = W * s, ch = H * s;
+  const r = document.documentElement.style;
+  r.setProperty('--cw', cw + 'px'); r.setProperty('--ch', ch + 'px'); r.setProperty('--u', (cw / 100) + 'px');
+}
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', () => setTimeout(resize, 200));
 
-/* =============================================================
-   O) التشغيل الأول
-   ============================================================= */
-$('watermark').textContent = CONFIG.watermark;
-// فتح مستوى محدد من الرابط: index.html#7  (مفيد لروابط الفيديو)
-const hashLv = parseInt(location.hash.replace('#', ''), 10);
-if (hashLv >= 1 && hashLv <= LEVELS.length) levelIdx = hashLv - 1;
-if (levelIdx >= unlocked) { mode = 'video'; }
+/* =====================================================================
+   Q) التشغيل الأول
+   ===================================================================== */
+$('playHint').textContent = TEXT.playHint;
+$('studioHint').textContent = TEXT.studioHint;
+const hashLv = parseInt(location.hash.replace('#', ''), 10);   // مثال: index.html?studio=1#7
+if (hashLv >= 1 && hashLv <= LEVELS.length && (studio || hashLv <= unlocked)) levelIdx = hashLv - 1;
 resize();
 updateTopbar();
-showStartPanel();
+enterStudio(studio);
+requestAnimationFrame(frame);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => {});
 </script>
 </body>
 </html>
