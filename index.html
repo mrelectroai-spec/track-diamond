@@ -8,14 +8,6 @@
    🎮 الزوار (الرابط العادي)       → وضع اللعب التفاعلي فقط
    🎬 صانع المحتوى (?studio=1)     → وضع الاستوديو + زر 📥 EXPORT READY VIDEO
       (أو اضغط 3 مرات بسرعة على الزاوية العليا اليسرى من الشاشة)
-
-   كل الرسم داخل <canvas> بدقة 1080x1920 → يُسجَّل مباشرة كفيديو
-   مع الموسيقى والمؤثرات (MediaRecorder + Web Audio API)، بدون ملفات خارجية.
-
-   🔧 للتعديل السريع:
-     • الإعدادات العامة   → CONFIG
-     • النصوص والهوكات     → TEXT و HOOKS
-     • المستويات           → LEVELS
   =====================================================================
 -->
 <html lang="en">
@@ -30,13 +22,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800;900&display=swap" rel="stylesheet">
-<!-- إصلاح مدة فيديو WebM (حتى يقرأ معرض الهاتف ويوتيوب المدة الكاملة) -->
 <script src="https://cdn.jsdelivr.net/npm/fix-webm-duration@1.0.6/fix-webm-duration.min.js"></script>
 
 <style>
-/* =========================================================
-   1) المتغيرات العامة — --u = 1% من عرض اللعبة على الشاشة
-   ========================================================= */
 :root{
   --bg:#080C14; --neon:#00F5D4; --sky:#38BDF8; --gold:#FFD166; --red:#FF4D6D; --white:#F5FAFF;
   --cw:405px; --ch:720px; --u:4.05px;
@@ -50,17 +38,10 @@ html,body{
   -webkit-tap-highlight-color:transparent;
 }
 body{display:flex;align-items:center;justify-content:center}
-
-/* =========================================================
-   2) الكانفاس (1080x1920 داخلياً) + طبقة الأزرار فوقه
-   الأزرار عناصر HTML وليست داخل الكانفاس ← لا تظهر في الفيديو المصدَّر
-   ========================================================= */
 #wrap{position:relative;width:var(--cw);height:var(--ch)}
 #cv{position:absolute;inset:0;width:100%;height:100%;display:block}
 #ui{position:absolute;inset:0;pointer-events:none;z-index:5}
 #ui > *{pointer-events:auto}
-
-/* الشريط العلوي */
 #topbar{
   position:absolute;top:calc(var(--u)*2.5);left:calc(var(--u)*3);right:calc(var(--u)*3);
   display:flex;justify-content:space-between;align-items:center;pointer-events:none;
@@ -76,11 +57,7 @@ body{display:flex;align-items:center;justify-content:center}
 }
 .chip:active{transform:scale(.94)}
 #scoreChip{border-color:var(--gold);color:var(--gold);cursor:default}
-
-/* المنطقة السرية لفتح الاستوديو (3 ضغطات) */
 #secret{position:absolute;left:0;top:0;width:14%;height:7%;background:transparent;z-index:9}
-
-/* اللوحات */
 .panel{
   position:absolute;left:calc(var(--u)*5);right:calc(var(--u)*5);bottom:calc(var(--u)*6);
   display:flex;flex-direction:column;align-items:center;gap:calc(var(--u)*2.6);
@@ -121,8 +98,6 @@ body{display:flex;align-items:center;justify-content:center}
 .pulse{animation:glow 1.5s ease-in-out infinite}
 @keyframes glow{0%,100%{box-shadow:0 0 calc(var(--u)*3) rgba(0,245,212,.45)}50%{box-shadow:0 0 calc(var(--u)*8) rgba(0,245,212,.95)}}
 .hint{font-size:calc(var(--u)*3);font-weight:700;opacity:.65;text-align:center;line-height:1.35}
-
-/* مؤشر التسجيل (لا يظهر في الفيديو) */
 #rec{
   position:absolute;top:calc(var(--u)*3);right:calc(var(--u)*3);
   background:rgba(255,77,109,.92);color:#fff;font-weight:900;font-size:calc(var(--u)*3.4);
@@ -130,7 +105,6 @@ body{display:flex;align-items:center;justify-content:center}
 }
 #rec.on{display:block;animation:blink 1s infinite}
 @keyframes blink{50%{opacity:.55}}
-
 #toast{
   position:absolute;left:50%;top:calc(var(--u)*16);transform:translate(-50%,-10px);
   background:var(--neon);color:var(--bg);font-weight:900;font-size:calc(var(--u)*4);
@@ -158,14 +132,12 @@ body{display:flex;align-items:center;justify-content:center}
       </div>
     </div>
 
-    <!-- 🎮 وضع اللعب: شاشة البداية -->
     <div class="panel" id="playStart">
       <div class="grid" id="playGrid"></div>
       <button class="btn pulse" id="startBtn">▶ START</button>
       <div class="hint" id="playHint"></div>
     </div>
 
-    <!-- 🎮 وضع اللعب: نهاية المستوى -->
     <div class="panel hidden" id="playEnd">
       <button class="btn" id="nextBtn">NEXT LEVEL ➜</button>
       <div class="row">
@@ -175,7 +147,6 @@ body{display:flex;align-items:center;justify-content:center}
       <button class="btn ghost small" id="menuBtn">☰ LEVELS</button>
     </div>
 
-    <!-- 🎬 وضع الاستوديو (لصانع المحتوى فقط) -->
     <div class="panel card hidden" id="studio">
       <div class="ptitle">🎬 STUDIO — PICK A LEVEL</div>
       <div class="grid" id="studioGrid"></div>
@@ -198,24 +169,18 @@ body{display:flex;align-items:center;justify-content:center}
 </div>
 
 <script>
-/* =====================================================================
-   A) الإعدادات العامة
-   ===================================================================== */
 const CONFIG = {
-  gameUrl: '',                  // رابط المشاركة (فارغ = رابط الصفحة الحالية)
-  watermark: '@MrElectroAI',    // العلامة المائية داخل الفيديو ('' لإخفائها)
-  thinkTimeMs: 5000,            // مدة العد التنازلي في الفيديو (5 ثوانٍ)
-  memorizeMs: 1900,             // مدة عرض الجوهرة قبل الخلط
-  endHoldMs: 2600,              // مدة بقاء شاشة الكشف قبل إيقاف التسجيل
+  gameUrl: '',
+  watermark: '@The1PercentRiddle',
+  thinkTimeMs: 5000,
+  memorizeMs: 1900,
+  endHoldMs: 2600,
   pointsPerWin: 100,
-  fps: 60,                      // معدل الإطارات في الفيديو المصدَّر
-  videoBitrate: 12000000,       // جودة الفيديو (12 Mbps)
+  fps: 60,
+  videoBitrate: 12000000,
   saveKey: 'trackDiamondSave_v2'
 };
 
-/* =====================================================================
-   B) النصوص الظاهرة داخل الفيديو / اللعبة
-   ===================================================================== */
 const TEXT = {
   banner: "CAN YOU BEAT LEVEL 10? LINK IN BIO 👇",
   tier1: "EASY", tier2: "HARD ⚡", tier3: "IMPOSSIBLE 🔥",
@@ -240,27 +205,19 @@ const TEXT = {
   copied: "LINK COPIED ✅", saved: "✅ VIDEO SAVED", recording: "RECORDING..."
 };
 
-/* =====================================================================
-   C) الهوكات — لكل مستوى قائمة، زر 🔄 NEW HOOK يبدّل بينها
-   ===================================================================== */
 const HOOKS = [
-  /* 1 */ ["98% LOSE TRACK IN 3 SECONDS! 💎", "EASY? THINK AGAIN 😏", "ONLY SHARP EYES WIN THIS 👁️"],
-  /* 2 */ ["ONLY 1% HAVE PHOTOGRAPHIC MEMORY 👀", "YOUR BRAIN WILL LIE TO YOU 🤯", "WATCH THE DIAMOND. DON'T BLINK 💎"],
-  /* 3 */ ["BLINK ONCE AND YOU FAIL! 🔥", "90% GET THIS WRONG 😳", "PROVE YOUR EYES ARE FAST ⚡"],
-  /* 4 */ ["IMPOSSIBLE FOCUS TEST — LEVEL 4 🧠", "5 CUPS. 1 DIAMOND. 0 CHANCE 😈", "FAKE MOVES INCOMING ⚠️"],
-  /* 5 */ ["YOUR EYES WILL BETRAY YOU 👁️", "ONLY GAMERS PASS THIS 🎮", "THE CUPS ARE TRICKING YOU 🤡"],
-  /* 6 */ ["IF YOU GET THIS, YOU'RE A GENIUS 🧠", "97% FALL FOR THE FAKE MOVE 😵", "STOP SCROLLING. FOCUS 🎯"],
-  /* 7 */ ["TRACK THE GOLD 👑 NOT THE DIAMOND!", "IMPOSSIBLE LEVEL 7 🔥", "99% PICK THE WRONG GEM 💎"],
-  /* 8 */ ["NOBODY HAS PASSED LEVEL 8 😱", "6 CUPS. 2 GEMS. FOLLOW THE 👑", "YOUR BRAIN CAN'T KEEP UP 🤯"],
-  /* 9 */ ["SUPERHUMAN EYES ONLY 👽", "LEVEL 9: EVEN PROS FAIL 💀", "FOLLOW THE 👑 IF YOU CAN 😈"],
-  /* 10 */["THE FINAL BOSS LEVEL 💀 TRACK THE 👑", "0.1% BEAT LEVEL 10 🏆", "IF YOU WIN, YOU'RE A LEGEND 👑"]
+  ["98% LOSE TRACK IN 3 SECONDS! 💎", "EASY? THINK AGAIN 😏", "ONLY SHARP EYES WIN THIS 👁️"],
+  ["ONLY 1% HAVE PHOTOGRAPHIC MEMORY 👀", "YOUR BRAIN WILL LIE TO YOU 🤯", "WATCH THE DIAMOND. DON'T BLINK 💎"],
+  ["BLINK ONCE AND YOU FAIL! 🔥", "90% GET THIS WRONG 😳", "PROVE YOUR EYES ARE FAST ⚡"],
+  ["IMPOSSIBLE FOCUS TEST — LEVEL 4 🧠", "5 CUPS. 1 DIAMOND. 0 CHANCE 😈", "FAKE MOVES INCOMING ⚠️"],
+  ["YOUR EYES WILL BETRAY YOU 👁️", "ONLY GAMERS PASS THIS 🎮", "THE CUPS ARE TRICKING YOU 🤡"],
+  ["IF YOU GET THIS, YOU'RE A GENIUS 🧠", "97% FALL FOR THE FAKE MOVE 😵", "STOP SCROLLING. FOCUS 🎯"],
+  ["TRACK THE GOLD 👑 NOT THE DIAMOND!", "IMPOSSIBLE LEVEL 7 🔥", "99% PICK THE WRONG GEM 💎"],
+  ["NOBODY HAS PASSED LEVEL 8 😱", "6 CUPS. 2 GEMS. FOLLOW THE 👑", "YOUR BRAIN CAN'T KEEP UP 🤯"],
+  ["SUPERHUMAN EYES ONLY 👽", "LEVEL 9: EVEN PROS FAIL 💀", "FOLLOW THE 👑 IF YOU CAN 😈"],
+  ["THE FINAL BOSS LEVEL 💀 TRACK THE 👑", "0.1% BEAT LEVEL 10 🏆", "IF YOU WIN, YOU'RE A LEGEND 👑"]
 ];
 
-/* =====================================================================
-   D) المستويات
-   cups: عدد الأكواب | moves: عدد التبديلات | speedStart/End: مدة الحركة (ms)
-   fakes: احتمال حركة خداعية | twoGems: 👑 + 💎 | tier: 1 سهل / 2 صعب / 3 مستحيل
-   ===================================================================== */
 const LEVELS = [
   { cups:4, moves:10, speedStart:560, speedEnd:400, fakes:0,    twoGems:false, tier:1 },
   { cups:4, moves:10, speedStart:520, speedEnd:350, fakes:0,    twoGems:false, tier:1 },
@@ -274,11 +231,6 @@ const LEVELS = [
   { cups:6, moves:22, speedStart:240, speedEnd:100, fakes:0.33, twoGems:true,  tier:3 }
 ];
 
-/* =====================================================================
-   E) محرك الصوت — Web Audio API
-   master ──► speaker (يتأثر بزر كتم الصوت)
-          └─► recDest  (مسار التسجيل — يبقى شغالاً دائماً في الفيديو)
-   ===================================================================== */
 const AUDIO = (() => {
   const A = { ctx:null, master:null, speaker:null, music:null, recDest:null, noise:null, muted:false };
 
@@ -295,7 +247,6 @@ const AUDIO = (() => {
       A.master.connect(A.recDest);
     }
     A.music = ctx.createGain(); A.music.gain.value = 0.55; A.music.connect(A.master);
-    // ضجيج أبيض (Whoosh / Hi-hat / Riser)
     A.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = A.noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -306,7 +257,6 @@ const AUDIO = (() => {
     if (A.speaker) A.speaker.gain.setTargetAtTime(m ? 0 : 1, A.ctx.currentTime, 0.02);
   };
 
-  // نغمة عامة
   A.tone = (freq, dur, { type='sine', vol=0.3, at=null, slide=null, attack=0.006, out=null } = {}) => {
     if (!A.ctx) return;
     const t = at ?? A.ctx.currentTime;
@@ -320,7 +270,6 @@ const AUDIO = (() => {
     o.start(t); o.stop(t + dur + 0.05);
   };
 
-  // ضجيج مفلتر
   A.noiseHit = ({ at=null, dur=0.05, type='highpass', f1=7000, f2=null, vol=0.08, q=1, out=null } = {}) => {
     if (!A.ctx) return;
     const t = at ?? A.ctx.currentTime;
@@ -336,7 +285,6 @@ const AUDIO = (() => {
     s.start(t, Math.random() * 1.5); s.stop(t + dur + 0.05);
   };
 
-  /* ----------- المؤثرات الصوتية ----------- */
   A.whoosh = ms => {
     const dur = Math.max(0.08, Math.min(0.28, ms / 1000));
     A.noiseHit({ type:'bandpass', f1:450, f2:3200, dur, vol:0.26, q:1.4 });
@@ -361,7 +309,6 @@ const AUDIO = (() => {
     A.tone(180, 0.5, { type:'square', vol:0.06, slide:90 });
   };
 
-  /* ----------- آلات الموسيقى ----------- */
   A.kick = (t, v) => {
     const o = A.ctx.createOscillator(), g = A.ctx.createGain();
     o.type = 'sine';
@@ -388,13 +335,9 @@ const AUDIO = (() => {
   return A;
 })();
 
-/* =====================================================================
-   F) موسيقى التشويق — نبض قلب + Synth Bass + Hi-hats
-   intensity من 0 (هادئ) إلى 1 (ذروة التوتر) — السرعة تزيد معها
-   ===================================================================== */
 const MUSIC = (() => {
   const M = { on:false, intensity:0, step:0, next:0, timer:null, drone:null, riser:null };
-  const PATTERN = [0, 0, 0, 3, 0, 0, 7, 6];   // نغمات البيس (نصف تون من A1)
+  const PATTERN = [0, 0, 0, 3, 0, 0, 7, 6];
 
   M.bpm = () => 82 + M.intensity * 78;
 
@@ -403,7 +346,6 @@ const MUSIC = (() => {
     M.stop(true);
     M.on = true; M.intensity = intensity; M.step = 0;
     M.next = A.ctx.currentTime + 0.06;
-    // Drone منخفض يعطي إحساس التوتر
     const t = A.ctx.currentTime;
     const f = A.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 200; f.Q.value = 3;
     const g = A.ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.09, t + 0.8);
@@ -419,10 +361,10 @@ const MUSIC = (() => {
   M.schedule = () => {
     const A = AUDIO; if (!M.on || !A.ctx) return;
     while (M.next < A.ctx.currentTime + 0.15){
-      const stepDur = 60 / M.bpm() / 2;           // ثُمن نوتة
+      const stepDur = 60 / M.bpm() / 2;
       const s = M.step, t = M.next, b = s % 8, I = M.intensity;
-      if (s % 4 === 0) A.kick(t, 1);              // نبض القلب: لَب
-      else if (s % 4 === 1) A.kick(t, 0.55);      //            دَب
+      if (s % 4 === 0) A.kick(t, 1);
+      else if (s % 4 === 1) A.kick(t, 0.55);
       if (I > 0.15) A.bass(t, 55 * Math.pow(2, PATTERN[b] / 12), stepDur * 0.9, I);
       if (I > 0.45) A.hat(t, 0.03 + I * 0.05);
       if (I > 0.8)  A.hat(t + stepDur / 2, 0.035);
@@ -433,7 +375,6 @@ const MUSIC = (() => {
 
   M.set = v => { M.intensity = Math.max(0, Math.min(1, v)); };
 
-  // صوت تصاعدي (Riser) أثناء العد التنازلي
   M.riser = sec => {
     const A = AUDIO; if (!A.ctx) return;
     const t = A.ctx.currentTime;
@@ -462,9 +403,6 @@ const MUSIC = (() => {
   return M;
 })();
 
-/* =====================================================================
-   G) أدوات مساعدة
-   ===================================================================== */
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -486,26 +424,23 @@ function tween(ms, fn){
 function loadSave(){ try { return JSON.parse(localStorage.getItem(CONFIG.saveKey)) || {}; } catch(e){ return {}; } }
 function writeSave(){ try { localStorage.setItem(CONFIG.saveKey, JSON.stringify({ score, unlocked })); } catch(e){} }
 
-/* =====================================================================
-   H) حالة اللعبة
-   ===================================================================== */
 const W = 1080, H = 1920;
 const cv = $('cv'), g = cv.getContext('2d');
 const FONT = '"Montserrat","Segoe UI","Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
 
 const saved = loadSave();
 const params = new URLSearchParams(location.search);
-let studio = params.get('studio') === '1';   // وضع صانع المحتوى
+let studio = params.get('studio') === '1';
 let levelIdx = 0;
 let score = saved.score || 0;
 let unlocked = saved.unlocked || 1;
-let hookIdx = LEVELS.map(() => 0);           // رقم الهوك الحالي لكل مستوى
+let hookIdx = LEVELS.map(() => 0);
 let running = false;
 let targetCup = 0, decoyCup = -1;
-let lastVideo = null;                         // آخر فيديو مُصدَّر
+let lastVideo = null;
 
-const L = {};          // قياسات التخطيط داخل الكانفاس
-const S = {            // كل ما يُرسم على الكانفاس
+const L = {};
+const S = {
   hook:'', lvText:'', impossible:false,
   sub:'', q1:'', q2:'', timer:-1, count:'', countAt:0,
   result:'', resultSub:'', resultType:'reveal', resultAt:0,
@@ -515,10 +450,6 @@ const S = {            // كل ما يُرسم على الكانفاس
 };
 const fadeTo = (k, t) => { S.fade[k].t = t; };
 
-/* =====================================================================
-   I) التخطيط داخل الكانفاس (إحداثيات 1080x1920)
-   مناطق آمنة لـ TikTok/Shorts: الهوك أعلى، الشريط فوق منطقة الكابشن
-   ===================================================================== */
 function layout(n){
   L.n = n;
   L.margin = 40;
@@ -545,10 +476,6 @@ const cupAtSlot = s => S.slotOf.indexOf(s);
 const liftCup = (id, up = true) => { S.cups[id].liftT = up ? 1 : 0; };
 const liftAll = (up = true) => S.cups.forEach(c => c.liftT = up ? 1 : 0);
 
-/* =====================================================================
-   J) الرسم على الكانفاس
-   ===================================================================== */
-// خلفية ثابتة تُرسم مرة واحدة
 const bg = document.createElement('canvas'); bg.width = W; bg.height = H;
 (function drawBg(){
   const b = bg.getContext('2d');
@@ -561,7 +488,6 @@ const bg = document.createElement('canvas'); bg.width = W; bg.height = H;
   gr = b.createRadialGradient(W/2, H, 50, W/2, H, 700);
   gr.addColorStop(0, 'rgba(0,245,212,.12)'); gr.addColorStop(1, 'rgba(0,245,212,0)');
   b.fillStyle = gr; b.fillRect(0, 0, W, H);
-  // شبكة تقنية خفيفة
   b.strokeStyle = 'rgba(56,189,248,.05)'; b.lineWidth = 2;
   for (let x = 0; x <= W; x += 86){ b.beginPath(); b.moveTo(x, 0); b.lineTo(x, H); b.stroke(); }
   for (let y = 0; y <= H; y += 86){ b.beginPath(); b.moveTo(0, y); b.lineTo(W, y); b.stroke(); }
@@ -570,7 +496,6 @@ const bg = document.createElement('canvas'); bg.width = W; bg.height = H;
   b.fillStyle = vg; b.fillRect(0, 0, W, H);
 })();
 
-// شكل الكوب (بإحداثيات 100x115 ثم يُكبَّر)
 const CUP = {
   body:  new Path2D('M30 6 Q50 -2 70 6 L92 98 Q50 112 8 98 Z'),
   band1: new Path2D('M22 40 Q50 46 78 40'),
@@ -601,7 +526,6 @@ function wrapLines(txt, maxW){
   return lines;
 }
 
-// نص مع حدود سوداء ووهج (مقروء جداً في الفيديو)
 function drawText(txt, x, y, o){
   if (!txt) return 0;
   g.save();
@@ -674,7 +598,6 @@ function draw(now){
   g.drawImage(bg, 0, 0);
   const F = S.fade;
 
-  // ---- الهوك (أعلى الفيديو) ----
   if (F.hook.v > 0.01){
     g.font = `900 92px ${FONT}`;
     let size = 92, lines = wrapLines(S.hook, 960);
@@ -684,10 +607,8 @@ function draw(now){
     drawText(S.hook, W/2, y0, { size, lines, color:'#FFD166', stroke:18, glow:'rgba(255,209,102,.6)',
       alpha:F.hook.v, scale:1 + Math.sin(now / 260) * 0.022 });
   }
-  // ---- رقم المستوى ----
   drawPill(S.lvText, W/2, 560, S.impossible ? '#FF4D6D' : '#38BDF8', F.lv.v);
 
-  // ---- الطاولة النيون ----
   if (S.cups.length){
     const ty = L.baseY + L.cupH - 4;
     const gr = g.createLinearGradient(40, 0, W - 40, 0);
@@ -697,11 +618,9 @@ function draw(now){
     g.fillRect(40, ty, W - 80, 8); g.restore();
   }
 
-  // ---- الجواهر ثم الأكواب ----
   S.cups.forEach(drawGem);
   [...S.cups].sort((a, b) => a.z - b.z).forEach(c => drawCup(c, now));
 
-  // ---- الأرقام 1..N ----
   S.nums.forEach((n, i) => {
     if (n.v < 0.02) return;
     const cx = slotX(i) + L.cupW / 2, r = L.numR * n.v, right = S.numRight === i;
@@ -716,10 +635,8 @@ function draw(now){
     g.restore();
   });
 
-  // ---- نص الحالة (تحت الأكواب) ----
   drawText(S.sub, W/2, L.numY + 22, { size:60, color:'#00F5D4', stroke:10, glow:'rgba(0,245,212,.6)', alpha:F.sub.v });
 
-  // ---- السؤال + شريط العد التنازلي ----
   if (F.q.v > 0.01){
     const a = F.q.v, dy = (1 - a) * 30;
     drawText(S.q1, W/2, 1290 + dy, { size:80, color:'#F5FAFF', stroke:12, glow:'rgba(56,189,248,.6)', alpha:a, nowrap:true });
@@ -744,7 +661,6 @@ function draw(now){
     }
   }
 
-  // ---- النتيجة / الكشف ----
   if (F.res.v > 0.01){
     const k = Math.min(1, (now - S.resultAt) / 420);
     const sc = 0.4 + 0.6 * (1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2));
@@ -754,7 +670,6 @@ function draw(now){
     drawText(S.resultSub, W/2, 1450, { size:60, color:'#F5FAFF', stroke:10, glow:'rgba(56,189,248,.6)', alpha:F.res.v });
   }
 
-  // ---- الشريط السفلي الثابت (فيديو الاستوديو) ----
   if (F.banner.v > 0.01){
     const pulse = (Math.sin(now / 300) + 1) / 2;
     g.save(); g.globalAlpha = F.banner.v;
@@ -771,7 +686,6 @@ function draw(now){
     g.restore();
   }
 
-  // ---- العلامة المائية ----
   if (CONFIG.watermark){
     g.save(); g.font = `800 34px ${FONT}`; g.fillStyle = 'rgba(255,255,255,.32)';
     g.textAlign = 'center'; g.fillText(CONFIG.watermark, W/2, 1810); g.restore();
@@ -782,7 +696,6 @@ function draw(now){
   if (S.flash > 0.01){ g.save(); g.globalAlpha = S.flash; g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.restore(); }
 }
 
-/* ---- تحديث القيم المتحركة كل إطار ---- */
 function update(dt){
   const k = 1 - Math.exp(-dt * 10), kl = 1 - Math.exp(-dt * 13);
   Object.values(S.fade).forEach(f => f.v += (f.t - f.v) * k);
@@ -799,9 +712,6 @@ function frame(now){
   requestAnimationFrame(frame);
 }
 
-/* =====================================================================
-   K) قصاصات الاحتفال
-   ===================================================================== */
 const COLORS = ['#00F5D4', '#38BDF8', '#FFD166', '#FF4D6D', '#FFFFFF', '#A78BFA'];
 function burstAt(cupId){
   const c = S.cups[cupId];
@@ -829,9 +739,6 @@ function drawParticles(){
   });
 }
 
-/* =====================================================================
-   L) حركات الخلط
-   ===================================================================== */
 async function swapSlots(sa, sb, ms, feint = false){
   const A = S.cups[cupAtSlot(sa)], B = S.cups[cupAtSlot(sb)];
   const xa = slotX(sa), xb = slotX(sb), y0 = L.baseY;
@@ -839,7 +746,7 @@ async function swapSlots(sa, sb, ms, feint = false){
   A.z = 2; B.z = 1;
   AUDIO.whoosh(ms);
   await tween(ms, t => {
-    const p = feint ? Math.sin(Math.PI * t) * 0.38 : ease(t);   // الخدعة: نصف حركة ثم رجوع
+    const p = feint ? Math.sin(Math.PI * t) * 0.38 : ease(t);
     const s = Math.sin(Math.PI * p);
     A.x = lerp(xa, xb, p); A.y = y0 - arc * s;
     B.x = lerp(xb, xa, p); B.y = y0 + arc * 0.4 * s;
@@ -861,22 +768,17 @@ function randomPair(n){
 async function shuffle(lv){
   for (let i = 0; i < lv.moves; i++){
     const k = lv.moves > 1 ? i / (lv.moves - 1) : 1;
-    MUSIC.set(0.3 + 0.6 * k);                              // الموسيقى تتسارع مع الحركة
+    MUSIC.set(0.3 + 0.6 * k);
     const ms = lerp(lv.speedStart, lv.speedEnd, k * k);
     const [a, b] = randomPair(lv.cups);
     await swapSlots(a, b, ms);
     if (lv.fakes > 0 && Math.random() < lv.fakes && i < lv.moves - 1){
       if (Math.random() < 0.55){ const [fa, fb] = randomPair(lv.cups); await swapSlots(fa, fb, ms * 0.9, true); }
-      else await sleep(rand(320, 620));                    // توقف مفاجئ
+      else await sleep(rand(320, 620));
     } else await sleep(ms * 0.08);
   }
 }
 
-/* =====================================================================
-   M) تسلسل الجولة
-   auto = true  → وضع الفيديو: عد تنازلي 5 ثوانٍ ثم كشف تلقائي
-   auto = false → وضع اللعب: ينتظر ضغطة الزائر
-   ===================================================================== */
 const tierName = lv => lv.tier === 3 ? TEXT.tier3 : lv.tier === 2 ? TEXT.tier2 : TEXT.tier1;
 const currentHook = () => HOOKS[levelIdx][hookIdx[levelIdx] % HOOKS[levelIdx].length];
 
@@ -905,7 +807,6 @@ async function runRound(auto){
   S.lvText = `LEVEL ${levelIdx + 1} • ${tierName(lv)}`; S.impossible = lv.tier === 3; fadeTo('lv', 1);
   fadeTo('banner', auto && studio ? 1 : 0);
 
-  // توزيع الجواهر
   targetCup = randInt(lv.cups); decoyCup = -1;
   if (lv.twoGems){
     do { decoyCup = randInt(lv.cups); } while (decoyCup === targetCup);
@@ -915,24 +816,20 @@ async function runRound(auto){
 
   MUSIC.start(0.1);
 
-  // 1) عرض الجوهرة
   await sleep(400);
   AUDIO.lift(); liftAll(true);
   S.sub = lv.twoGems ? TEXT.memorizeGold : TEXT.memorize; fadeTo('sub', 1);
   await sleep(CONFIG.memorizeMs);
 
-  // 2) إنزال الأكواب
   AUDIO.drop(); liftAll(false);
   MUSIC.set(0.22);
   await sleep(500);
   S.sub = TEXT.watch;
   await sleep(550);
 
-  // 3) الخلط
   await shuffle(lv);
   fadeTo('sub', 0);
 
-  // 4) الأرقام
   await sleep(220);
   for (let i = 0; i < lv.cups; i++){ S.nums[i].t = 1; AUDIO.pop(); await sleep(85); }
 
@@ -940,11 +837,10 @@ async function runRound(auto){
   else playQuestion(lv);
 }
 
-/* ---- وضع الفيديو: سؤال + عد تنازلي + كشف ---- */
 async function autoQuestion(lv){
   S.q1 = TEXT.qVideo1; S.q2 = TEXT.qVideo2.replace('{n}', lv.cups);
   S.timer = 1; fadeTo('q', 1);
-  MUSIC.set(1); MUSIC.riser(CONFIG.thinkTimeMs / 1000);   // ذروة التوتر
+  MUSIC.set(1); MUSIC.riser(CONFIG.thinkTimeMs / 1000);
   const total = CONFIG.thinkTimeMs;
   let lastSec = 99;
   await tween(total, t => {
@@ -979,7 +875,6 @@ async function reveal(celebrate){
   S.cups.forEach(c => { if (c.id !== targetCup) c.liftT = 1; });
 }
 
-/* ---- وضع اللعب: انتظار ضغطة الزائر ---- */
 function playQuestion(lv){
   S.q1 = TEXT.qPlay1; S.q2 = TEXT.qPlay2.replace('{gem}', lv.twoGems ? '👑' : '💎');
   S.timer = -1; fadeTo('q', 1);
@@ -1022,7 +917,6 @@ async function onPick(id){
   running = false;
 }
 
-// تحويل ضغطة الشاشة إلى إحداثيات الكانفاس
 cv.addEventListener('pointerdown', e => {
   if (!S.pickable) return;
   const r = cv.getBoundingClientRect();
@@ -1035,18 +929,11 @@ cv.addEventListener('pointerdown', e => {
 });
 
 /* =====================================================================
-   N) تصدير الفيديو — MediaRecorder (كانفاس 60fps + صوت)
+   N) تصدير الفيديو — إجبار صيغة WebM مع إصلاح المدة الزمنية
    ===================================================================== */
 function pickMime(){
   if (!window.MediaRecorder) return null;
-  // الأولوية لـ MP4 (H.264) لأنه يحمل المدة بشكل صحيح ويقرأه معرض الهاتف مباشرة
   const list = [
-    'video/mp4;codecs=avc1',
-    'video/mp4;codecs=avc1,mp4a',
-    'video/mp4;codecs=avc1.64002A,mp4a.40.2',
-    'video/mp4;codecs=avc1.4D002A,mp4a.40.2',
-    'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
-    'video/mp4',
     'video/webm;codecs=vp9,opus',
     'video/webm;codecs=vp8,opus',
     'video/webm'
@@ -1077,7 +964,6 @@ async function exportVideo(){
   rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
   const stopped = new Promise(r => rec.onstop = r);
 
-  // إخفاء كل الأزرار + مؤشر REC (خارج الكانفاس فلا يظهر بالفيديو)
   setStudioUI(false);
   idleScene();
   const t0 = performance.now();
@@ -1088,8 +974,8 @@ async function exportVideo(){
   }, 250);
 
   rec.start(250);
-  const recStart = performance.now();      // لحساب المدة الحقيقية للفيديو
-  await sleep(600);                  // لقطة افتتاحية نظيفة مع الهوك
+  const recStart = performance.now();
+  await sleep(600);
   await runRound(true);
   rec.stop();
   await stopped;
@@ -1101,7 +987,6 @@ async function exportVideo(){
   const type = rec.mimeType || mime || 'video/webm';
   const ext = type.includes('mp4') ? 'mp4' : 'webm';
   let blob = new Blob(chunks, { type });
-  // WebM من MediaRecorder لا يحتوي على المدة ← نصلحه قبل التحميل
   if (ext === 'webm') blob = await fixWebmDuration(blob, durationMs);
   lastVideo = { blob, name:`track-diamond-level-${levelIdx + 1}.${ext}`, type };
   downloadVideo();
@@ -1111,7 +996,6 @@ async function exportVideo(){
   $('shareVidBtn').style.display = canShareFile() ? '' : 'none';
 }
 
-// تمرير ملف WebM عبر مكتبة fix-webm-duration (مع حماية إن لم تُحمَّل المكتبة)
 function fixWebmDuration(blob, durationMs){
   return new Promise(resolve => {
     if (typeof window.ysFixWebmDuration !== 'function'){ resolve(blob); return; }
@@ -1119,7 +1003,7 @@ function fixWebmDuration(blob, durationMs){
     const finish = b => { if (!done){ done = true; resolve(b || blob); } };
     try { window.ysFixWebmDuration(blob, durationMs, finish, { logger:false }); }
     catch(e){ finish(blob); }
-    setTimeout(() => finish(blob), 8000);   // أمان: لا نعلق أبداً
+    setTimeout(() => finish(blob), 8000);
   });
 }
 
@@ -1144,9 +1028,6 @@ async function shareVideo(){
   } catch(e){}
 }
 
-/* =====================================================================
-   O) واجهة الأزرار (HTML فوق الكانفاس)
-   ===================================================================== */
 function toast(msg){
   const t = $('toast'); t.textContent = msg; t.classList.add('show');
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2000);
@@ -1204,7 +1085,6 @@ function enterStudio(on){
   else showPlayStart();
 }
 
-/* ---- أزرار وضع اللعب ---- */
 $('startBtn').addEventListener('click', () => {
   if (running) return;
   hideAllPanels(); runRound(false);
@@ -1230,7 +1110,6 @@ $('shareBtn').addEventListener('click', async () => {
   ta.remove();
 });
 
-/* ---- أزرار الاستوديو ---- */
 $('hookBtn').addEventListener('click', () => {
   AUDIO.init(); AUDIO.pop();
   hookIdx[levelIdx] = (hookIdx[levelIdx] + 1) % HOOKS[levelIdx].length;
@@ -1247,7 +1126,6 @@ $('dlBtn').addEventListener('click', downloadVideo);
 $('shareVidBtn').addEventListener('click', shareVideo);
 $('exitStudio').addEventListener('click', () => { if (!running) enterStudio(false); });
 
-/* ---- أزرار عامة ---- */
 $('muteBtn').addEventListener('click', () => { AUDIO.init(); AUDIO.setMuted(!AUDIO.muted); updateTopbar(); });
 $('fsBtn').addEventListener('click', () => {
   const d = document, el = d.documentElement;
@@ -1257,7 +1135,6 @@ $('fsBtn').addEventListener('click', () => {
   } catch(e){}
 });
 
-// 3 ضغطات سريعة على الزاوية العليا اليسرى = فتح/إغلاق الاستوديو
 let secretTaps = [];
 $('secret').addEventListener('pointerdown', () => {
   const now = Date.now();
@@ -1265,9 +1142,6 @@ $('secret').addEventListener('pointerdown', () => {
   if (secretTaps.length >= 3 && !running){ secretTaps = []; enterStudio(!studio); }
 });
 
-/* =====================================================================
-   P) ملاءمة الشاشة (الكانفاس دائماً 1080x1920 داخلياً)
-   ===================================================================== */
 function resize(){
   const s = Math.min(window.innerWidth / W, window.innerHeight / H);
   const cw = W * s, ch = H * s;
@@ -1277,12 +1151,9 @@ function resize(){
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', () => setTimeout(resize, 200));
 
-/* =====================================================================
-   Q) التشغيل الأول
-   ===================================================================== */
 $('playHint').textContent = TEXT.playHint;
 $('studioHint').textContent = TEXT.studioHint;
-const hashLv = parseInt(location.hash.replace('#', ''), 10);   // مثال: index.html?studio=1#7
+const hashLv = parseInt(location.hash.replace('#', ''), 10);
 if (hashLv >= 1 && hashLv <= LEVELS.length && (studio || hashLv <= unlocked)) levelIdx = hashLv - 1;
 resize();
 updateTopbar();
