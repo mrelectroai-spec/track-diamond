@@ -30,6 +30,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800;900&display=swap" rel="stylesheet">
+<!-- إصلاح مدة فيديو WebM (حتى يقرأ معرض الهاتف ويوتيوب المدة الكاملة) -->
+<script src="https://cdn.jsdelivr.net/npm/fix-webm-duration@1.0.6/fix-webm-duration.min.js"></script>
 
 <style>
 /* =========================================================
@@ -1037,10 +1039,13 @@ cv.addEventListener('pointerdown', e => {
    ===================================================================== */
 function pickMime(){
   if (!window.MediaRecorder) return null;
+  // الأولوية لـ MP4 (H.264) لأنه يحمل المدة بشكل صحيح ويقرأه معرض الهاتف مباشرة
   const list = [
+    'video/mp4;codecs=avc1',
+    'video/mp4;codecs=avc1,mp4a',
     'video/mp4;codecs=avc1.64002A,mp4a.40.2',
     'video/mp4;codecs=avc1.4D002A,mp4a.40.2',
-    'video/mp4;codecs=avc1,mp4a',
+    'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
     'video/mp4',
     'video/webm;codecs=vp9,opus',
     'video/webm;codecs=vp8,opus',
@@ -1083,23 +1088,39 @@ async function exportVideo(){
   }, 250);
 
   rec.start(250);
+  const recStart = performance.now();      // لحساب المدة الحقيقية للفيديو
   await sleep(600);                  // لقطة افتتاحية نظيفة مع الهوك
   await runRound(true);
   rec.stop();
   await stopped;
+  const durationMs = Math.round(performance.now() - recStart);
   clearInterval(recTimer);
   $('rec').classList.remove('on');
   stream.getVideoTracks().forEach(t => t.stop());
 
   const type = rec.mimeType || mime || 'video/webm';
   const ext = type.includes('mp4') ? 'mp4' : 'webm';
-  const blob = new Blob(chunks, { type });
+  let blob = new Blob(chunks, { type });
+  // WebM من MediaRecorder لا يحتوي على المدة ← نصلحه قبل التحميل
+  if (ext === 'webm') blob = await fixWebmDuration(blob, durationMs);
   lastVideo = { blob, name:`track-diamond-level-${levelIdx + 1}.${ext}`, type };
   downloadVideo();
   toast(TEXT.saved);
   setStudioUI(true);
   $('afterRow').style.display = '';
   $('shareVidBtn').style.display = canShareFile() ? '' : 'none';
+}
+
+// تمرير ملف WebM عبر مكتبة fix-webm-duration (مع حماية إن لم تُحمَّل المكتبة)
+function fixWebmDuration(blob, durationMs){
+  return new Promise(resolve => {
+    if (typeof window.ysFixWebmDuration !== 'function'){ resolve(blob); return; }
+    let done = false;
+    const finish = b => { if (!done){ done = true; resolve(b || blob); } };
+    try { window.ysFixWebmDuration(blob, durationMs, finish, { logger:false }); }
+    catch(e){ finish(blob); }
+    setTimeout(() => finish(blob), 8000);   // أمان: لا نعلق أبداً
+  });
 }
 
 function downloadVideo(){
