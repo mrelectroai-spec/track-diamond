@@ -1116,8 +1116,10 @@ const MP4 = (() => {
   }
   // order: ترتيب وصول المقاطع [{t:'v'|'a', i}] — data: أجزاء Blob محفوظة أثناء التسجيل
   function build(video, audio, order, dataParts){
-    const VTS = 90000, v0 = video.chunks[0].ts;
+    // absolute: توقيت الإطارات محسوب من أول عينة صوت ← أول إطار يبدأ من الصفر ويمتد حتى الإطار الثاني
+    const VTS = 90000, v0 = video.absolute ? 0 : video.chunks[0].ts;
     const vT = video.chunks.map(c => Math.round((c.ts - v0) * VTS / 1e6));
+    if (video.absolute) vT[0] = 0;
     const vD = vT.map((t, i) => i < vT.length - 1 ? Math.max(1, vT[i + 1] - t) : Math.max(1, Math.round((video.chunks[i].dur || 16667) * VTS / 1e6)));
     const vDur = vD.reduce((a, b) => a + b, 0);
     const vKeys = []; video.chunks.forEach((c, i) => { if (c.key) vKeys.push(i + 1); });
@@ -1165,6 +1167,7 @@ const TAP_CODE = `
 class RecTap extends AudioWorkletProcessor {
   constructor(){ super(); this.size = 2048; this.l = new Float32Array(this.size); this.r = new Float32Array(this.size); this.i = 0; }
   process(inputs){
+    if (!this.started){ this.started = true; this.port.postMessage({ start:currentTime }); }  // وقت أول عينة بالضبط
     const inp = inputs[0];
     const L = inp && inp[0], R = inp && (inp[1] || inp[0]);
     const n = L ? L.length : 128;
@@ -1238,7 +1241,7 @@ const WC_REC = {
         error:e => console.error(e)
       });
     }
-    let t0 = 0, lastFrame = -1e9, frameNo = 0;
+    let t0 = 0, lastFrame = -1e9, frameNo = 0, useAudioClock = false;
     const gap = 1000 / fps - 1.5;
     return {
       label: 'MP4 (H.264' + (aConf ? ' + ' + aConf.name.toUpperCase() : '') + ')',
@@ -1247,7 +1250,7 @@ const WC_REC = {
         active = true;
         let firstAudio = null;
         const audioReady = new Promise(r => firstAudio = r);
-        let tapOk = false;
+        let tapOk = false, audioStart = null;
         if (aEnc && canTap){ try { await loadTapModule(); tapOk = true; } catch(e){ console.warn('worklet failed, using fallback', e); } }
         if (aEnc && tapOk){
           // 🎧 نقطة التقاط داخل محرك الصوت: كل عينة تُرسل بالترتيب ← لا ينزاح الصوت مع الوقت
@@ -1259,13 +1262,13 @@ const WC_REC = {
           AUDIO.master.connect(tapNode); tapNode.connect(tapSink); tapSink.connect(AUDIO.ctx.destination);
           let samples = 0;
           tapNode.port.onmessage = e => {
+            if (e.data.start !== undefined){ audioStart = e.data.start; firstAudio(); return; }
             if (!active || aEnc.state !== 'configured') return;
             const { n, buf } = e.data;
             const ad = new AudioData({ format:'f32-planar', sampleRate:aRate, numberOfFrames:n, numberOfChannels:2,
               timestamp:Math.round(samples * 1e6 / aRate), data:buf });
             samples += n;
             aEnc.encode(ad); ad.close();
-            firstAudio();
           };
           await Promise.race([audioReady, sleep(3000)]);
         } else if (aEnc && track && window.MediaStreamTrackProcessor){
@@ -1289,10 +1292,19 @@ const WC_REC = {
           await Promise.race([audioReady, sleep(3000)]);
         }
         t0 = performance.now();
+        // ⏱️ ساعة واحدة للصورة والصوت: توقيت كل إطار = وقته على ساعة محرك الصوت منذ أول عينة صوت
+        //    (ساعة الصوت تتحدث على دفعات، فنحسب متوسطاً ناعماً للفرق بينها وبين ساعة النظام)
+        const audioClock = useAudioClock = tapOk && audioStart !== null;
+        let off = AUDIO.ctx.currentTime - performance.now() / 1000, lastTs = -1;
         CAPTURE = now => {
-          if (!active || now - lastFrame < gap || vEnc.encodeQueueSize > 6) return;
+          if (!active) return;
+          off += ((AUDIO.ctx.currentTime - performance.now() / 1000) - off) * 0.03;
+          if (now - lastFrame < gap || vEnc.encodeQueueSize > 6) return;
           lastFrame = now;
-          const vf = new VideoFrame(src, { timestamp:Math.max(0, Math.round((now - t0) * 1000)) });
+          let ts = audioClock ? Math.round((performance.now() / 1000 + off - audioStart) * 1e6)
+                              : Math.round((now - t0) * 1000);
+          ts = Math.max(ts, lastTs + Math.round(800000 / fps), 0); lastTs = ts;   // مسافة ثابتة بين الإطارات
+          const vf = new VideoFrame(src, { timestamp:ts });
           vEnc.encode(vf, { keyFrame:frameNo % (fps * 2) === 0 });
           vf.close(); frameNo++;
         };
@@ -1313,7 +1325,7 @@ const WC_REC = {
         }
         const audio = aConf && aChunks.length ? { chunks:aChunks, codec:aConf.name, sampleRate:aRate, channels:aCh, asc, preSkip } : null;
         flushBatch();
-        return { blob:MP4.build({ chunks:vChunks, avcC, width:VW, height:VH }, audio, order, dataParts), ext:'mp4', type:'video/mp4' };
+        return { blob:MP4.build({ chunks:vChunks, avcC, width:VW, height:VH, absolute:useAudioClock }, audio, order, dataParts), ext:'mp4', type:'video/mp4' };
       }
     };
   }
