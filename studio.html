@@ -72,6 +72,8 @@ body{display:flex;align-items:center;justify-content:center}
 .btn:active,.seg button:active,.lv:active,.mini:active{transform:scale(.96)}
 .btn:disabled{opacity:.4;pointer-events:none}
 
+#land{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);width:100%;height:auto;display:none;
+  border:2px solid var(--acc);border-radius:6px;box-shadow:0 0 30px rgba(0,0,0,.8)}
 #rec{
   position:absolute;top:calc(var(--u)*3);right:calc(var(--u)*3);background:rgba(255,46,99,.95);color:#fff;
   font-weight:900;font-size:calc(var(--u)*3.4);padding:calc(var(--u)*1.4) calc(var(--u)*3);border-radius:99px;display:none;
@@ -122,6 +124,7 @@ body{display:flex;align-items:center;justify-content:center}
         </div>
         <button class="btn main" id="exportBtn">📥 EXPORT THIS LEVEL</button>
         <button class="btn all" id="exportAllBtn">🎬 EXPORT ALL 10 LEVELS (ONE VIDEO)</button>
+        <button class="btn gold" id="exportLongBtn">🖥️ LONG VIDEO 16:9 — 20 LEVELS (~4.5 MIN)</button>
         <div class="row" id="afterRow" style="display:none">
           <button class="btn gold" id="dlBtn">⬇ DOWNLOAD AGAIN</button>
           <button class="btn" id="shareBtn">📤 SHARE VIDEO</button>
@@ -149,7 +152,11 @@ const CONFIG = {
   endHoldMs: 1500,            // مدة بقاء الكشف قبل نهاية التسجيل
   cupShowMs: 900,             // مدة إظهار الجوهرة (الحركة تبدأ قبل 1.2 ثانية)
   orbIntroMs: 1500,           // مدة إظهار الكرة المستهدفة
-  levelCardMs: 750            // بطاقة "LEVEL 2" بين المستويات في فيديو العشرة
+  levelCardMs: 750,           // بطاقة "LEVEL 2" بين المستويات في فيديو العشرة
+  // 🖥️ الفيديو الطويل العريض (يوتيوب العادي)
+  longW: 1920, longH: 1080,   // 16:9
+  longFps: 30,                // 30 إطار يكفي للفيديو الطويل ويخفف الحجم
+  longBitrate: 6000000        // حوالي 200MB لـ 4.5 دقيقة
 };
 
 /* =====================================================================
@@ -169,6 +176,14 @@ const TEXT = {
   revealSub: 'DID YOU GET IT? 🤔',
   finalTitle: 'HOW MANY DID YOU GET?',
   finalSub: 'COMMENT YOUR SCORE /10 👇',
+  // نصوص الفيديو الطويل العريض
+  longIntro: '20 LEVELS', longIntroSub: 'HOW FAR CAN YOU GO? 🧠',
+  longOrbCard: 'ORB CHAOS 🔮', longOrbSub: 'LEVELS 11 – 20',
+  longFinalSub: 'COMMENT YOUR SCORE /20 👇',
+  longBrand: 'THE 1% RIDDLE',
+  longRight1: 'CAN YOU BEAT ALL 20?',
+  longRight2: 'COMMENT YOUR SCORE 👇',
+  longSub: 'SUBSCRIBE 🔔',
   saved: '✅ VIDEO SAVED',
   building: '⏳ BUILDING VIDEO...'
 };
@@ -910,6 +925,7 @@ let lastT = performance.now();
 function frame(now){
   const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
   update(dt); draw(now);
+  if (LAND.on) drawLand(now);
   if (CAPTURE) CAPTURE(now);
   requestAnimationFrame(frame);
 }
@@ -923,11 +939,11 @@ function resetScene(){
   S.cups = []; S.nums = []; S.orbs = []; S.orbMoving = false; S.orbNums = 0; S.orbLabel = 0; S.orbWin = false;
   ['sub', 'q', 'res'].forEach(k => { fadeTo(k, 0); S.fade[k].v = 0; });
 }
-function setHeader(lvIdx){
+function setHeader(lvIdx, label){
   level = lvIdx;
   const lvObj = (mode === 'cups' ? CUP_LEVELS : ORB_LEVELS)[lvIdx];
   S.hook = currentHook();
-  S.lvText = `LEVEL ${lvIdx + 1} • ${tierOf(lvObj)}`;
+  S.lvText = `${label || 'LEVEL ' + (lvIdx + 1)} • ${tierOf(lvObj)}`;
   S.impossible = lvObj.tier === 3;
   fadeTo('hook', 1); fadeTo('lv', 1); S.fade.hook.v = 1; S.fade.lv.v = 1;
 }
@@ -940,25 +956,122 @@ async function playLevel(lvIdx){
   resetScene(); setHeader(lvIdx);
   if (mode === 'cups') await runCups(lvIdx); else await runOrbs(lvIdx);
 }
-async function playAll(){
-  for (let i = 0; i < 10; i++){
-    if (i > 0){
-      // بطاقة "LEVEL N" سريعة بين المستويات
-      S.card = `LEVEL ${i + 1}`;
-      S.cardSub = tierOf((mode === 'cups' ? CUP_LEVELS : ORB_LEVELS)[i]);
+// يشغّل قائمة مستويات متصلة: [{ game:'cups'|'orbs', lv:0..9 }, ...]
+async function playSequence(list, total){
+  for (let k = 0; k < list.length; k++){
+    const { game, lv } = list[k];
+    const label = total > 10 ? `LEVEL ${k + 1}/${total}` : `LEVEL ${lv + 1}`;
+    LAND.idx = k;
+    if (k > 0){
+      // بطاقة الانتقال: عند تغيير اللعبة تظهر بطاقة اللعبة، وإلا "LEVEL N"
+      const switching = game !== mode;
+      S.card = switching ? TEXT.longOrbCard : `LEVEL ${k + 1}`;
+      S.cardSub = switching ? TEXT.longOrbSub : tierOf((game === 'cups' ? CUP_LEVELS : ORB_LEVELS)[lv]);
       fadeTo('card', 1); AUDIO.whoosh(300, 0.35);
-      await sleep(CONFIG.levelCardMs * 0.55);
-      resetScene(); setHeader(i);
-      if (mode === 'cups') buildCups(CUP_LEVELS[i].cups);
-      await sleep(CONFIG.levelCardMs * 0.45);
+      await sleep(switching ? 900 : CONFIG.levelCardMs * 0.55);
+      mode = game;
+      resetScene(); setHeader(lv, label);
+      if (mode === 'cups') buildCups(CUP_LEVELS[lv].cups);
+      await sleep(switching ? 700 : CONFIG.levelCardMs * 0.45);
       fadeTo('card', 0);
       await sleep(120);
-    }
-    if (mode === 'cups') await runCups(i); else { resetScene(); setHeader(i); await runOrbs(i); }
+    } else { mode = game; resetScene(); setHeader(lv, label); }
+    if (mode === 'cups') await runCups(lv); else { resetScene(); setHeader(lv, label); await runOrbs(lv); }
   }
-  // بطاقة النهاية (تحفيز التعليقات)
-  S.card = TEXT.finalTitle; S.cardSub = TEXT.finalSub; fadeTo('card', 1); AUDIO.pop();
-  await sleep(2200);
+  S.card = TEXT.finalTitle;
+  S.cardSub = total > 10 ? TEXT.longFinalSub : TEXT.finalSub;
+  fadeTo('card', 1); AUDIO.pop();
+  await sleep(total > 10 ? 2600 : 2200);
+}
+async function playAll(){
+  const list = []; for (let i = 0; i < 10; i++) list.push({ game:mode, lv:i });
+  await playSequence(list, 10);
+}
+async function playLong(){
+  // مقدمة قصيرة ثم 10 أكواب + 10 كرات
+  S.card = TEXT.longIntro; S.cardSub = TEXT.longIntroSub; fadeTo('card', 1); S.fade.card.v = 1;
+  AUDIO.pop();
+  await sleep(1300);
+  fadeTo('card', 0);
+  const list = [];
+  for (let i = 0; i < 10; i++) list.push({ game:'cups', lv:i });
+  for (let i = 0; i < 10; i++) list.push({ game:'orbs', lv:i });
+  await playSequence(list, 20);
+}
+
+/* =====================================================================
+   17b) 🖥️ تركيب الفيديو العريض 16:9 — اللعبة في الوسط والنصوص على الجانبين
+   ===================================================================== */
+const LAND = { on:false, idx:0, total:20, cv:null, g:null };
+function initLand(){
+  if (LAND.cv) return;
+  LAND.cv = document.createElement('canvas');
+  LAND.cv.width = CONFIG.longW; LAND.cv.height = CONFIG.longH; LAND.cv.id = 'land';
+  LAND.g = LAND.cv.getContext('2d');
+  $('wrap').appendChild(LAND.cv);
+}
+function landText(x, txt, cx, cy, size, color, o = {}){
+  if (!txt) return;
+  x.save();
+  let fs = size; x.font = `900 ${fs}px ${FONT}`;
+  while (x.measureText(txt).width > (o.maxW || 560) && fs > 20){ fs -= 2; x.font = `900 ${fs}px ${FONT}`; }
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  if (o.stroke){ x.lineJoin = 'round'; x.lineWidth = o.stroke; x.strokeStyle = '#000'; x.strokeText(txt, cx, cy); }
+  if (o.glow){ x.shadowColor = o.glow; x.shadowBlur = o.blur || 24; }
+  x.fillStyle = color; x.fillText(txt, cx, cy);
+  x.restore();
+}
+function drawLand(now){
+  const x = LAND.g, LW = CONFIG.longW, LH = CONFIG.longH;
+  // الخلفية: نفس خلفية الثيم ممدودة
+  x.drawImage(bg, 0, 0, W, H, 0, 0, LW, LH);
+  x.fillStyle = 'rgba(6,8,15,.55)'; x.fillRect(0, 0, LW, LH);
+  // اللعبة في الوسط
+  const fh = LH, fw = W * LH / H, fx = (LW - fw) / 2;
+  x.save(); x.shadowColor = T.p; x.shadowBlur = 40; x.fillStyle = '#06080F'; x.fillRect(fx, 0, fw, fh); x.restore();
+  x.drawImage(cv, fx, 0, fw, fh);
+  x.save(); x.strokeStyle = T.p; x.lineWidth = 3; x.globalAlpha = .7;
+  x.beginPath(); x.moveTo(fx, 0); x.lineTo(fx, LH); x.moveTo(fx + fw, 0); x.lineTo(fx + fw, LH); x.stroke(); x.restore();
+
+  const lc = fx / 2, rc = fx + fw + (LW - fx - fw) / 2;
+  // ---- اليسار: الاسم + المستوى + شريط التقدم ----
+  landText(x, TEXT.longBrand, lc, 170, 64, '#FFD166', { stroke:10, glow:'#FFD166' });
+  landText(x, CONFIG.watermark, lc, 235, 30, 'rgba(255,255,255,.6)');
+  const game = mode === 'cups' ? 'CUP SHUFFLE 💎' : 'ORB CHAOS 🔮';
+  landText(x, game, lc, 400, 44, T.p, { stroke:8, glow:T.p });
+  landText(x, `LEVEL ${LAND.idx + 1}`, lc, 520, 120, '#FFFFFF', { stroke:14, glow:T.p, blur:34 });
+  landText(x, `OF ${LAND.total}`, lc, 610, 44, 'rgba(255,255,255,.7)');
+  // مربعات التقدم
+  const n = LAND.total, cell = 22, gap = 6, rowW = 10 * (cell + gap) - gap, sx = lc - rowW / 2;
+  for (let i = 0; i < n; i++){
+    const r = Math.floor(i / 10), c = i % 10, bx = sx + c * (cell + gap), by = 700 + r * (cell + gap);
+    x.fillStyle = i < LAND.idx ? T.p : i === LAND.idx ? '#FFD166' : 'rgba(255,255,255,.12)';
+    x.fillRect(bx, by, cell, cell);
+  }
+  // ---- اليمين: العد التنازلي أو دعوة التعليق ----
+  if (S.count){
+    const pop = 1 + 0.3 * Math.max(0, 1 - (now - S.countAt) / 260);
+    x.save(); x.translate(rc, 470); x.scale(pop, pop);
+    x.beginPath(); x.arc(0, 0, 150, 0, Math.PI * 2);
+    x.fillStyle = S.count === '1' ? '#FF2E63' : '#FFD166'; x.shadowColor = x.fillStyle; x.shadowBlur = 50; x.fill();
+    x.shadowBlur = 0; x.fillStyle = '#06080F'; x.font = `900 190px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText(S.count, 0, 10); x.restore();
+    landText(x, S.q2, rc, 720, 44, T.p, { stroke:8, glow:T.p });
+  } else if (S.fade.res.v > 0.5 && S.result){
+    landText(x, S.result, rc, 470, 72, '#FFD166', { stroke:12, glow:'#FFD166', blur:34 });
+    landText(x, S.resultSub, rc, 570, 44, '#FFFFFF', { stroke:8 });
+  } else {
+    landText(x, TEXT.longRight1, rc, 420, 52, '#FFFFFF', { stroke:10, glow:T.s });
+    landText(x, TEXT.longRight2, rc, 500, 42, T.p, { stroke:8, glow:T.p });
+  }
+  // زر الاشتراك
+  const pulse = (Math.sin(now / 320) + 1) / 2;
+  x.save();
+  const pw = 420, ph = 90, px = rc - pw / 2, py = 880;
+  x.beginPath(); x.moveTo(px + 45, py); x.arcTo(px + pw, py, px + pw, py + ph, 45); x.arcTo(px + pw, py + ph, px, py + ph, 45);
+  x.arcTo(px, py + ph, px, py, 45); x.arcTo(px, py, px + pw, py, 45); x.closePath();
+  x.fillStyle = '#FF2E63'; x.shadowColor = '#FF2E63'; x.shadowBlur = 20 + pulse * 30; x.fill(); x.restore();
+  landText(x, TEXT.longSub, rc, py + ph / 2 + 2, 42, '#FFFFFF');
 }
 
 /* =====================================================================
@@ -1051,11 +1164,11 @@ const MP4 = (() => {
    19) المسجّل الأساسي: WebCodecs (H.264 + AAC/Opus) ← MP4 مضمون
    ===================================================================== */
 const WC_REC = {
-  async create(bitrate){
+  async create(bitrate, src = cv, VW = W, VH = H, fps = CONFIG.fps){
     if (!window.VideoEncoder || !window.VideoFrame) return null;
     let vConf = null;
     for (const codec of ['avc1.64002A', 'avc1.4D002A', 'avc1.42002A', 'avc1.640033', 'avc1.640028', 'avc1.4D0028']){
-      const c = { codec, width:W, height:H, bitrate, framerate:CONFIG.fps, avc:{ format:'avc' } };
+      const c = { codec, width:VW, height:VH, bitrate, framerate:fps, avc:{ format:'avc' } };
       try { if ((await VideoEncoder.isConfigSupported(c)).supported){ vConf = c; break; } } catch(e){}
     }
     if (!vConf) return null;
@@ -1095,7 +1208,7 @@ const WC_REC = {
       });
     }
     let t0 = 0, lastFrame = -1e9, frameNo = 0;
-    const gap = 1000 / CONFIG.fps - 1.5;
+    const gap = 1000 / fps - 1.5;
     return {
       label: 'MP4 (H.264' + (aConf ? ' + ' + aConf.name.toUpperCase() : '') + ')',
       // نبدأ الصوت أولاً وننتظر أول مقطع صوتي، ثم نبدأ التقاط الصورة ← تزامن دقيق
@@ -1127,8 +1240,8 @@ const WC_REC = {
         CAPTURE = now => {
           if (!active || now - lastFrame < gap || vEnc.encodeQueueSize > 6) return;
           lastFrame = now;
-          const vf = new VideoFrame(cv, { timestamp:Math.max(0, Math.round((now - t0) * 1000)) });
-          vEnc.encode(vf, { keyFrame:frameNo % (CONFIG.fps * 2) === 0 });
+          const vf = new VideoFrame(src, { timestamp:Math.max(0, Math.round((now - t0) * 1000)) });
+          vEnc.encode(vf, { keyFrame:frameNo % (fps * 2) === 0 });
           vf.close(); frameNo++;
         };
       },
@@ -1146,7 +1259,7 @@ const WC_REC = {
           asc = new Uint8Array([v >> 8, v & 255]);
         }
         const audio = aConf && aChunks.length ? { chunks:aChunks, codec:aConf.name, sampleRate:aRate, channels:aCh, asc, preSkip } : null;
-        return { blob:MP4.build({ chunks:vChunks, avcC, width:W, height:H }, audio), ext:'mp4', type:'video/mp4' };
+        return { blob:MP4.build({ chunks:vChunks, avcC, width:VW, height:VH }, audio), ext:'mp4', type:'video/mp4' };
       }
     };
   }
@@ -1156,11 +1269,11 @@ const WC_REC = {
    20) المسجّل الاحتياطي: MediaRecorder (WebM) — للمتصفحات بدون WebCodecs
    ===================================================================== */
 const MR_REC = {
-  create(bitrate){
-    if (!cv.captureStream || !window.MediaRecorder) return null;
+  create(bitrate, src = cv, fps = CONFIG.fps){
+    if (!src.captureStream || !window.MediaRecorder) return null;
     const list = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
     const mime = list.find(m => { try { return MediaRecorder.isTypeSupported(m); } catch(e){ return false; } }) || '';
-    const stream = cv.captureStream(CONFIG.fps);
+    const stream = src.captureStream(fps);
     if (AUDIO.recDest) AUDIO.recDest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
     const opts = { videoBitsPerSecond:bitrate, audioBitsPerSecond:192000 };
     if (mime) opts.mimeType = mime;
@@ -1184,19 +1297,35 @@ const MR_REC = {
 /* =====================================================================
    21) التصدير
    ===================================================================== */
-async function exportVideo(all){
+// kind: 'one' مستوى واحد | 'all' العشرة متصلين (طولي) | 'long' 20 مستوى عريض 16:9
+async function exportVideo(kind){
   if (busy) return;
   busy = true;
   AUDIO.init();
   try { await AUDIO.ctx.resume(); } catch(e){}
-  const bitrate = all ? CONFIG.bitrateAll : CONFIG.bitrate;
-  const rec = (await WC_REC.create(bitrate)) || MR_REC.create(bitrate);
+  const long = kind === 'long', all = kind === 'all';
+  let rec;
+  if (long){
+    initLand();
+    rec = (await WC_REC.create(CONFIG.longBitrate, LAND.cv, CONFIG.longW, CONFIG.longH, CONFIG.longFps))
+          || MR_REC.create(CONFIG.longBitrate, LAND.cv, CONFIG.longFps);
+  } else {
+    const bitrate = all ? CONFIG.bitrateAll : CONFIG.bitrate;
+    rec = (await WC_REC.create(bitrate)) || MR_REC.create(bitrate);
+  }
   if (!rec){ busy = false; alert('This browser cannot export video. Please use Chrome.'); return; }
 
   showPanel(false);
-  const startLevel = level;
-  resetScene(); setHeader(all ? 0 : level);
-  if (mode === 'cups') buildCups(CUP_LEVELS[all ? 0 : level].cups);
+  const startLevel = level, startMode = mode;
+  resetScene();
+  if (long){
+    LAND.on = true; LAND.idx = 0; LAND.total = 20; LAND.cv.style.display = 'block';
+    mode = 'cups'; setHeader(0, 'LEVEL 1/20'); buildCups(CUP_LEVELS[0].cups);
+    drawLand(performance.now());
+  } else {
+    setHeader(all ? 0 : level);
+    if (mode === 'cups') buildCups(CUP_LEVELS[all ? 0 : level].cups);
+  }
   const t0 = performance.now();
   $('rec').classList.add('on');
   const timer = setInterval(() => {
@@ -1205,23 +1334,26 @@ async function exportVideo(all){
   }, 250);
 
   await rec.start();
-  if (all) await playAll(); else await playLevel(level);
+  if (long) await playLong(); else if (all) await playAll(); else await playLevel(level);
   $('rec').classList.remove('on'); clearInterval(timer);
   toast(TEXT.building);
   const out = await rec.stop();
+  LAND.on = false; if (LAND.cv) LAND.cv.style.display = 'none';
+  S.card = ''; fadeTo('card', 0); S.fade.card.v = 0;
   busy = false;
-  level = startLevel;
-  if (!out){ showPanel(true); alert('Export failed — please try again.'); return; }
-
   const modeName = mode === 'cups' ? 'CupShuffle' : 'OrbChaos';
-  const name = `${CONFIG.filePrefix}_${modeName}_${all ? 'All10Levels' : 'Level' + (level + 1)}.${out.ext}`;
+  mode = startMode; level = startLevel;
+  if (!out){ idleScene(); showPanel(true); alert('Export failed — please try again.'); return; }
+
+  const name = long ? `${CONFIG.filePrefix}_LongVideo_20Levels_16x9.${out.ext}`
+             : `${CONFIG.filePrefix}_${modeName}_${all ? 'All10Levels' : 'Level' + (level + 1)}.${out.ext}`;
   lastVideo = { blob:out.blob, name, type:out.type };
   downloadVideo();
   toast(TEXT.saved);
   $('info').textContent = `Last export: ${name} • ${rec.label} • ${(out.blob.size / 1048576).toFixed(1)} MB`;
   $('afterRow').style.display = '';
   $('shareBtn').style.display = canShareFile() ? '' : 'none';
-  idleScene(); showPanel(true);
+  renderUI(); idleScene(); showPanel(true);
 }
 function downloadVideo(){
   if (!lastVideo) return;
@@ -1275,8 +1407,9 @@ $('previewBtn').onclick = async () => {
   await playLevel(level);
   busy = false; idleScene(); showPanel(true);
 };
-$('exportBtn').onclick = () => exportVideo(false);
-$('exportAllBtn').onclick = () => exportVideo(true);
+$('exportBtn').onclick = () => exportVideo('one');
+$('exportAllBtn').onclick = () => exportVideo('all');
+$('exportLongBtn').onclick = () => exportVideo('long');
 $('dlBtn').onclick = downloadVideo;
 $('shareBtn').onclick = shareVideo;
 $('collapse').onclick = () => { $('panel').classList.add('hidden'); $('show').style.display = 'block'; };
