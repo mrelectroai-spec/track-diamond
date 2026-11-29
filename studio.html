@@ -1,0 +1,1303 @@
+<!DOCTYPE html>
+<!--
+  =====================================================================
+   THE 1% RIDDLE — SHORTS VIDEO STUDIO  (@The1PercentRiddle)
+  =====================================================================
+   ملف واحد بدون أي مكتبات خارجية (Canvas + Vanilla JS + Web Audio API)
+
+   🎮 لعبتان:   [Cup Shuffle 💎]  و  [Orb Chaos 🔮]  — 10 مستويات لكل لعبة
+   🎨 3 ثيمات: Cyber Cyan | Royal Gold | Crimson
+   🎬 تصدير:   مستوى واحد  أو  المستويات العشرة متصلة بفيديو واحد
+   📼 الصيغة:  MP4 (H.264) حقيقي مع المدة الكاملة ← يقرؤه معرض الهاتف ويوتيوب
+               (وإن لم يدعم المتصفح ذلك → WebM تلقائياً)
+   🔊 الصوت:   مؤثرات فقط — بدون موسيقى ولا آلات ولا ألحان
+
+   🔧 للتعديل السريع: CONFIG / TEXT / HOOKS_CUPS / HOOKS_ORBS / CUP_LEVELS / ORB_LEVELS / THEMES
+  =====================================================================
+-->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#06080F">
+<meta name="robots" content="noindex">
+<title>The 1% Riddle — Shorts Studio</title>
+<style>
+:root{ --cw:405px; --ch:720px; --u:4.05px; --acc:#00F5D4; --acc2:#38BDF8; }
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{
+  width:100%;height:100%;overflow:hidden;overscroll-behavior:none;background:#06080F;color:#F5FAFF;
+  font-family:'Montserrat','Segoe UI',Roboto,system-ui,-apple-system,sans-serif;
+  touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;
+}
+body{display:flex;align-items:center;justify-content:center}
+#wrap{position:relative;width:var(--cw);height:var(--ch)}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+#ui{position:absolute;inset:0;pointer-events:none;z-index:5}
+#ui > *{pointer-events:auto}
+
+/* ---------- لوحة الاستوديو (عناصر HTML ← لا تظهر في الفيديو) ---------- */
+#panel{
+  position:absolute;left:calc(var(--u)*3);right:calc(var(--u)*3);bottom:calc(var(--u)*3);
+  background:rgba(6,8,15,.92);border:1.5px solid color-mix(in srgb, var(--acc) 45%, transparent);
+  border-radius:calc(var(--u)*4);padding:calc(var(--u)*3);
+  display:flex;flex-direction:column;gap:calc(var(--u)*2.2);
+  box-shadow:0 0 calc(var(--u)*6) rgba(0,0,0,.6);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  transition:transform .3s, opacity .3s;max-height:72%;overflow:auto;
+}
+#panel.hidden{opacity:0;transform:translateY(30px);pointer-events:none}
+#panel.collapsed .body{display:none}
+.head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.title{font-weight:900;font-size:calc(var(--u)*3.8);color:var(--acc);letter-spacing:.05em}
+.seg{display:flex;gap:calc(var(--u)*1.4)}
+.seg button, .lv, .btn, .mini{
+  font-family:inherit;font-weight:800;color:#F5FAFF;cursor:pointer;
+  background:rgba(255,255,255,.05);border:1.5px solid rgba(255,255,255,.18);
+  border-radius:calc(var(--u)*2.4);
+}
+.seg button{flex:1;font-size:calc(var(--u)*3.2);padding:calc(var(--u)*2.2) 0}
+.seg button.on{background:var(--acc);border-color:var(--acc);color:#06080F;box-shadow:0 0 12px var(--acc)}
+.grid{display:grid;grid-template-columns:repeat(10,1fr);gap:calc(var(--u)*1)}
+.lv{font-size:calc(var(--u)*3.2);aspect-ratio:1/1;padding:0}
+.lv.on{background:var(--acc);border-color:var(--acc);color:#06080F}
+.row{display:flex;gap:calc(var(--u)*2)}
+.btn{flex:1;font-size:calc(var(--u)*3.6);padding:calc(var(--u)*2.8) 0;font-weight:900}
+.btn.main{background:linear-gradient(90deg,#FF2E63,#FF8A00);border:none;color:#fff;box-shadow:0 0 14px rgba(255,46,99,.5)}
+.btn.all{background:linear-gradient(90deg,var(--acc),var(--acc2));border:none;color:#06080F}
+.btn.gold{background:linear-gradient(90deg,#FFD166,#FF9F1C);border:none;color:#06080F}
+.mini{font-size:calc(var(--u)*3);padding:calc(var(--u)*1.4) calc(var(--u)*3)}
+.lbl{font-size:calc(var(--u)*2.7);font-weight:800;opacity:.6;letter-spacing:.08em;margin-bottom:calc(var(--u)*-1)}
+.info{font-size:calc(var(--u)*2.7);opacity:.6;text-align:center;line-height:1.4}
+.btn:active,.seg button:active,.lv:active,.mini:active{transform:scale(.96)}
+.btn:disabled{opacity:.4;pointer-events:none}
+
+#rec{
+  position:absolute;top:calc(var(--u)*3);right:calc(var(--u)*3);background:rgba(255,46,99,.95);color:#fff;
+  font-weight:900;font-size:calc(var(--u)*3.4);padding:calc(var(--u)*1.4) calc(var(--u)*3);border-radius:99px;display:none;
+}
+#rec.on{display:block;animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.55}}
+#show{
+  position:absolute;top:calc(var(--u)*3);left:calc(var(--u)*3);display:none;
+  font-weight:900;font-size:calc(var(--u)*3.2);padding:calc(var(--u)*1.6) calc(var(--u)*3);
+  border-radius:99px;border:1.5px solid var(--acc);background:rgba(6,8,15,.8);color:var(--acc);cursor:pointer;
+}
+#toast{
+  position:absolute;left:50%;top:calc(var(--u)*14);transform:translate(-50%,-10px);
+  background:var(--acc);color:#06080F;font-weight:900;font-size:calc(var(--u)*3.8);
+  padding:calc(var(--u)*2.2) calc(var(--u)*5);border-radius:99px;opacity:0;transition:all .3s;
+  pointer-events:none !important;white-space:nowrap;z-index:20;
+}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="cv" width="1080" height="1920"></canvas>
+  <div id="ui">
+    <button id="show">☰ STUDIO</button>
+    <div id="panel">
+      <div class="head">
+        <div class="title">🎬 1% RIDDLE STUDIO</div>
+        <button class="mini" id="collapse">▾ HIDE</button>
+      </div>
+      <div class="body" style="display:flex;flex-direction:column;gap:calc(var(--u)*2.2)">
+        <div class="lbl">GAME</div>
+        <div class="seg" id="modeSeg">
+          <button data-v="cups">Cup Shuffle 💎</button>
+          <button data-v="orbs">Orb Chaos 🔮</button>
+        </div>
+        <div class="lbl">LEVEL</div>
+        <div class="grid" id="lvGrid"></div>
+        <div class="lbl">THEME</div>
+        <div class="seg" id="themeSeg">
+          <button data-v="cyan">Cyber Cyan</button>
+          <button data-v="gold">Royal Gold</button>
+          <button data-v="crimson">Crimson</button>
+        </div>
+        <div class="row">
+          <button class="btn" id="previewBtn">▶ PREVIEW RUN</button>
+          <button class="btn" id="hookBtn">🔄 NEW HOOK</button>
+        </div>
+        <button class="btn main" id="exportBtn">📥 EXPORT THIS LEVEL</button>
+        <button class="btn all" id="exportAllBtn">🎬 EXPORT ALL 10 LEVELS (ONE VIDEO)</button>
+        <div class="row" id="afterRow" style="display:none">
+          <button class="btn gold" id="dlBtn">⬇ DOWNLOAD AGAIN</button>
+          <button class="btn" id="shareBtn">📤 SHARE VIDEO</button>
+        </div>
+        <div class="info" id="info"></div>
+      </div>
+    </div>
+    <div id="rec">● REC <span id="recT">0:00</span></div>
+    <div id="toast"></div>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* =====================================================================
+   1) الإعدادات العامة
+   ===================================================================== */
+const CONFIG = {
+  watermark: '@The1PercentRiddle',
+  filePrefix: 'The1PercentRiddle',
+  fps: 60,
+  bitrate: 12000000,          // جودة فيديو المستوى الواحد
+  bitrateAll: 8000000,        // جودة فيديو العشرة مستويات (أخف على ذاكرة الهاتف)
+  countdownMs: 3000,          // العد التنازلي: 3 ثوانٍ بالضبط
+  endHoldMs: 1500,            // مدة بقاء الكشف قبل نهاية التسجيل
+  cupShowMs: 900,             // مدة إظهار الجوهرة (الحركة تبدأ قبل 1.2 ثانية)
+  orbIntroMs: 1500,           // مدة إظهار الكرة المستهدفة
+  levelCardMs: 750            // بطاقة "LEVEL 2" بين المستويات في فيديو العشرة
+};
+
+/* =====================================================================
+   2) النصوص
+   ===================================================================== */
+const TEXT = {
+  cta: "SUBSCRIBE FOR TOMORROW'S LEVEL 🔔",
+  tier1: 'EASY', tier2: 'HARD ⚡', tier3: 'IMPOSSIBLE 🔥',
+  cupsShow: 'REMEMBER WHERE IT IS 👀',
+  cupsShowCrown: 'TRACK THE 👑 ONLY!',
+  orbLabel: 'TRACK THIS ORB!',
+  cupQ1: 'WHICH CUP HAS THE {gem}?',
+  cupQ2: 'COMMENT 1-{n}! 👇',
+  orbQ1: 'WHICH ORB WAS IT?',
+  orbQ2: 'COMMENT THE NUMBER! 👇',
+  reveal: 'IT WAS #{n}! 🎉',
+  revealSub: 'DID YOU GET IT? 🤔',
+  finalTitle: 'HOW MANY DID YOU GET?',
+  finalSub: 'COMMENT YOUR SCORE /10 👇',
+  saved: '✅ VIDEO SAVED',
+  building: '⏳ BUILDING VIDEO...'
+};
+
+/* =====================================================================
+   3) الهوكات — 3 لكل مستوى، زر NEW HOOK يبدّل بينها
+   ===================================================================== */
+const HOOKS_CUPS = [
+  ["99% LOSE TRACK IN 3 SECONDS 👁️", "ONLY 1% HAVE ELITE FOCUS 🧠", "EASY? THINK AGAIN 😏"],
+  ["ONLY 1% HAVE PHOTOGRAPHIC MEMORY 👀", "YOUR BRAIN WILL LIE TO YOU 🤯", "DON'T BLINK. SERIOUSLY 💎"],
+  ["BLINK ONCE AND YOU FAIL 🔥", "90% GET THIS WRONG 😳", "PROVE YOUR EYES ARE FAST ⚡"],
+  ["IMPOSSIBLE FOCUS TEST — LEVEL 4 🧠", "5 CUPS. 1 DIAMOND. 0 CHANCE 😈", "FAKE MOVES INCOMING ⚠️"],
+  ["YOUR EYES WILL BETRAY YOU 👁️", "ONLY GAMERS PASS THIS 🎮", "THE CUPS ARE TRICKING YOU 🤡"],
+  ["IF YOU GET THIS, YOU'RE A GENIUS 🧠", "97% FALL FOR THE FAKE MOVE 😵", "STOP SCROLLING. FOCUS 🎯"],
+  ["TRACK THE 👑 — NOT THE DIAMOND!", "IMPOSSIBLE LEVEL 7 🔥", "99% PICK THE WRONG GEM 💎"],
+  ["NOBODY HAS PASSED LEVEL 8 😱", "6 CUPS. 2 GEMS. FOLLOW THE 👑", "YOUR BRAIN CAN'T KEEP UP 🤯"],
+  ["SUPERHUMAN EYES ONLY 👽", "LEVEL 9: EVEN PROS FAIL 💀", "FOLLOW THE 👑 IF YOU CAN 😈"],
+  ["FINAL BOSS LEVEL 💀 TRACK THE 👑", "0.1% BEAT LEVEL 10 🏆", "WIN THIS AND YOU'RE A LEGEND 👑"]
+];
+const HOOKS_ORBS = [
+  ["99% LOSE THIS ORB IN 3 SECONDS 👁️", "ONLY 1% HAVE ELITE FOCUS 🧠", "FOLLOW ONE ORB. THAT'S IT 🔮"],
+  ["YOUR EYES WILL LOSE IT 😵", "ONE ORB. CAN YOU KEEP IT? 🎯", "TEST YOUR FOCUS IN 5 SECONDS ⚡"],
+  ["BLINK AND IT'S GONE 🔥", "90% LOSE IT AT THE FIRST BOUNCE 😳", "ONLY SHARP BRAINS WIN 🧠"],
+  ["15 ORBS. 1 TARGET. NO MERCY 😈", "YOUR BRAIN CAN'T TRACK THIS 🤯", "IMPOSSIBLE FOCUS — LEVEL 4 🧠"],
+  ["PILOT-LEVEL FOCUS TEST ✈️", "ONLY 2% STILL HAVE IT 👀", "DON'T LOOK AWAY. NOT ONCE 🎯"],
+  ["IF YOU GET THIS, YOU'RE ELITE 🏆", "CHAOS MODE ACTIVATED 🔮", "97% LOSE IT HALFWAY 😵"],
+  ["THE LIGHTS WILL TRICK YOU ⚡", "LEVEL 7: LIGHTS OUT MODE 🌑", "99% FAIL WHEN IT GOES DARK 😱"],
+  ["NOBODY HAS PASSED LEVEL 8 😱", "22 ORBS. DARKNESS. GOOD LUCK 🌑", "YOUR BRAIN WILL GLITCH 🤯"],
+  ["SUPERHUMAN EYES ONLY 👽", "LEVEL 9: EVEN PROS FAIL 💀", "THIS ONE BROKE MY BRAIN 🧠"],
+  ["FINAL BOSS: 25 ORBS 💀", "0.1% BEAT LEVEL 10 🏆", "WIN THIS AND YOU'RE A LEGEND 👑"]
+];
+
+/* =====================================================================
+   4) المستويات
+   ===================================================================== */
+const CUP_LEVELS = [
+  { cups:4, moves:10, speedStart:520, speedEnd:380, fakes:0,    twoGems:false, tier:1 },
+  { cups:4, moves:10, speedStart:480, speedEnd:340, fakes:0,    twoGems:false, tier:1 },
+  { cups:4, moves:10, speedStart:440, speedEnd:300, fakes:0,    twoGems:false, tier:1 },
+  { cups:5, moves:15, speedStart:380, speedEnd:240, fakes:0.18, twoGems:false, tier:2 },
+  { cups:5, moves:15, speedStart:350, speedEnd:210, fakes:0.22, twoGems:false, tier:2 },
+  { cups:5, moves:15, speedStart:320, speedEnd:185, fakes:0.26, twoGems:false, tier:2 },
+  { cups:6, moves:22, speedStart:290, speedEnd:160, fakes:0.24, twoGems:true,  tier:3 },
+  { cups:6, moves:22, speedStart:270, speedEnd:140, fakes:0.27, twoGems:true,  tier:3 },
+  { cups:6, moves:22, speedStart:250, speedEnd:120, fakes:0.30, twoGems:true,  tier:3 },
+  { cups:6, moves:22, speedStart:230, speedEnd:100, fakes:0.33, twoGems:true,  tier:3 }
+];
+// count: عدد الكرات | chaosMs: مدة الفوضى | speed: السرعة (بكسل/ث) | flicker: ومضات إطفاء الأضواء
+const ORB_LEVELS = [
+  { count:10, chaosMs:5000, speed:300, flicker:0, tier:1 },
+  { count:11, chaosMs:5200, speed:330, flicker:0, tier:1 },
+  { count:13, chaosMs:5400, speed:360, flicker:0, tier:1 },
+  { count:15, chaosMs:5600, speed:390, flicker:0, tier:2 },
+  { count:16, chaosMs:5900, speed:420, flicker:0, tier:2 },
+  { count:18, chaosMs:6100, speed:450, flicker:0, tier:2 },
+  { count:20, chaosMs:6300, speed:480, flicker:2, tier:3 },
+  { count:22, chaosMs:6500, speed:510, flicker:3, tier:3 },
+  { count:23, chaosMs:6800, speed:540, flicker:4, tier:3 },
+  { count:25, chaosMs:7000, speed:580, flicker:5, tier:3 }
+];
+
+/* =====================================================================
+   5) الثيمات
+   ===================================================================== */
+const THEMES = {
+  cyan:    { p:'#00F5D4', s:'#38BDF8', fill:['#0E2A3F','#16425F','#0A1A2B'], rim:'#08121F', target:'#FFD166', win:'#FFD166', bgGlow:'56,189,248' },
+  gold:    { p:'#FFD166', s:'#F59E0B', fill:['#3A2A0A','#6A4B12','#2A1D06'], rim:'#1A1206', target:'#00F5D4', win:'#22E58B', bgGlow:'245,158,11' },
+  crimson: { p:'#FF2E63', s:'#E040FB', fill:['#3A0A1E','#6A1238','#2A0614'], rim:'#1A0610', target:'#FFD166', win:'#FFD166', bgGlow:'224,64,251' }
+};
+
+/* =====================================================================
+   6) محرك الصوت — مؤثرات فقط (بدون موسيقى)
+   master ─► speaker (السماعة)   └─► recDest (مسار التسجيل)
+   ===================================================================== */
+const AUDIO = (() => {
+  const A = { ctx:null, master:null, speaker:null, recDest:null, noise:null };
+  A.init = () => {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (A.ctx){ if (A.ctx.state === 'suspended') A.ctx.resume(); return; }
+    const ctx = A.ctx = new AC();
+    A.master = ctx.createGain(); A.master.gain.value = 0.95;
+    A.speaker = ctx.createGain(); A.speaker.gain.value = 1;
+    A.master.connect(A.speaker); A.speaker.connect(ctx.destination);
+    if (ctx.createMediaStreamDestination){ A.recDest = ctx.createMediaStreamDestination(); A.master.connect(A.recDest); }
+    A.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const d = A.noise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  };
+  const now = () => A.ctx.currentTime;
+  A.tone = (freq, dur, { type='sine', vol=0.3, at=null, slide=null, attack=0.004 } = {}) => {
+    if (!A.ctx) return;
+    const t = at ?? now(), o = A.ctx.createOscillator(), g = A.ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(A.master); o.start(t); o.stop(t + dur + 0.05);
+  };
+  A.noiseHit = ({ at=null, dur=0.05, type='highpass', f1=7000, f2=null, vol=0.08, q=1 } = {}) => {
+    if (!A.ctx) return;
+    const t = at ?? now(), s = A.ctx.createBufferSource(); s.buffer = A.noise;
+    const f = A.ctx.createBiquadFilter(); f.type = type; f.Q.value = q;
+    f.frequency.setValueAtTime(f1, t);
+    if (f2) f.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    const g = A.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.01, dur * 0.3));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(A.master);
+    s.start(t, Math.random() * 1.5); s.stop(t + dur + 0.05);
+  };
+  // 🌬️ صوت حركة (Whoosh)
+  A.whoosh = (ms = 200, vol = 0.28) => {
+    const dur = Math.max(0.08, Math.min(0.3, ms / 1000));
+    A.noiseHit({ type:'bandpass', f1:420, f2:3400, dur, vol, q:1.3 });
+  };
+  // ⏱️ تك رقمي حاد
+  A.tick = (vol = 0.12) => {
+    A.noiseHit({ type:'highpass', f1:6500, dur:0.025, vol });
+    A.tone(2600, 0.018, { type:'square', vol:vol * 0.3 });
+  };
+  // ❤️ نبضة قلب (لَب-دَب)
+  A.heartbeat = (strength = 1) => {
+    if (!A.ctx) return;
+    const t = now();
+    [[0, 1], [0.17, 0.6]].forEach(([dt, v]) => {
+      A.tone(95, 0.24, { at:t + dt, vol:0.9 * v * strength, slide:38 });
+      A.noiseHit({ at:t + dt, dur:0.07, type:'lowpass', f1:260, vol:0.22 * v * strength });
+    });
+  };
+  // 🫧 فرقعة صغيرة
+  A.pop = () => { A.tone(480, 0.07, { vol:0.22, slide:1300 }); A.noiseHit({ dur:0.02, f1:3000, type:'bandpass', vol:0.07 }); };
+  // ✨ رنّة الكشف (ضربة واحدة، ليست لحناً)
+  A.reveal = () => {
+    if (!A.ctx) return;
+    const t = now();
+    A.noiseHit({ at:t, dur:0.09, type:'bandpass', f1:900, f2:5000, vol:0.3 });
+    A.tone(2093, 1.1, { at:t + 0.02, vol:0.22 });
+    A.tone(3140, 0.8, { at:t + 0.02, vol:0.09 });
+    A.tone(4186, 0.5, { at:t + 0.02, vol:0.05 });
+    A.noiseHit({ at:t + 0.05, dur:1.0, type:'highpass', f1:7000, vol:0.05 });
+  };
+  // 💥 اصطدام الكرات
+  A.collide = () => A.noiseHit({ dur:0.022, type:'bandpass', f1:2600, vol:0.06, q:3 });
+  return A;
+})();
+
+/* =====================================================================
+   7) أدوات مساعدة
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const rand = (a, b) => a + Math.random() * (b - a);
+const randInt = n => Math.floor(Math.random() * n);
+const ease = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2;
+const lerp = (a, b, t) => a + (b - a) * t;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function tween(ms, fn){
+  return new Promise(res => {
+    const t0 = performance.now();
+    (function step(now){ const t = Math.min(1, (now - t0) / ms); fn(t); if (t < 1) requestAnimationFrame(step); else res(); })(t0);
+  });
+}
+
+/* =====================================================================
+   8) الحالة العامة
+   ===================================================================== */
+const W = 1080, H = 1920;
+const cv = $('cv'), g = cv.getContext('2d');
+const FONT = '"Montserrat","Arial Black","Segoe UI",Roboto,"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+
+let mode = 'cups';                 // 'cups' | 'orbs'
+let level = 0;                     // 0..9
+let themeKey = 'cyan';
+let T = THEMES.cyan;
+const hookIdx = { cups:Array(10).fill(0), orbs:Array(10).fill(0) };
+let busy = false;
+let lastVideo = null;
+
+const S = {
+  hook:'', lvText:'', impossible:false, sub:'', q1:'', q2:'', timer:-1, count:'', countAt:0,
+  result:'', resultSub:'', resultAt:0, flash:0, dim:0, dimT:0, parts:[], card:'', cardSub:'',
+  cups:[], slotOf:[], nums:[], numRight:-1,
+  orbs:[], orbTarget:-1, orbMix:0, orbLabel:0, orbMoving:false, orbSpeedMul:1, orbNums:0, orbWin:false,
+  fade:{ hook:{v:0,t:0}, lv:{v:0,t:0}, sub:{v:0,t:0}, q:{v:0,t:0}, res:{v:0,t:0}, card:{v:0,t:0} }
+};
+const fadeTo = (k, t) => { S.fade[k].t = t; };
+const hooksFor = () => (mode === 'cups' ? HOOKS_CUPS : HOOKS_ORBS)[level];
+const currentHook = () => { const h = hooksFor(); return h[hookIdx[mode][level] % h.length]; };
+const tierOf = lvObj => lvObj.tier === 3 ? TEXT.tier3 : lvObj.tier === 2 ? TEXT.tier2 : TEXT.tier1;
+
+/* =====================================================================
+   9) أصول الرسم حسب الثيم (خلفية، تدرجات الكوب، صور الكرات الجاهزة)
+   ===================================================================== */
+const bg = document.createElement('canvas'); bg.width = W; bg.height = H;
+let cupFill, cupStroke;
+const ORB_SPRITE_R = 60;
+const sprites = {};
+
+function makeOrbSprite(color){
+  const pad = 40, size = ORB_SPRITE_R * 2 + pad * 2;
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const x = c.getContext('2d'), cx = size / 2, r = ORB_SPRITE_R;
+  let gr = x.createRadialGradient(cx, cx, r * 0.6, cx, cx, r + pad);
+  gr.addColorStop(0, color + 'AA'); gr.addColorStop(1, color + '00');
+  x.fillStyle = gr; x.beginPath(); x.arc(cx, cx, r + pad, 0, Math.PI * 2); x.fill();
+  gr = x.createRadialGradient(cx - r * 0.35, cx - r * 0.4, r * 0.08, cx, cx, r);
+  gr.addColorStop(0, '#FFFFFF'); gr.addColorStop(0.25, color); gr.addColorStop(1, '#05070C');
+  x.fillStyle = gr; x.beginPath(); x.arc(cx, cx, r, 0, Math.PI * 2); x.fill();
+  x.lineWidth = 3; x.strokeStyle = color; x.stroke();
+  return c;
+}
+
+function applyTheme(key){
+  themeKey = key; T = THEMES[key];
+  document.documentElement.style.setProperty('--acc', T.p);
+  document.documentElement.style.setProperty('--acc2', T.s);
+  // الخلفية
+  const b = bg.getContext('2d');
+  let gr = b.createLinearGradient(0, 0, 0, H);
+  gr.addColorStop(0, '#06080F'); gr.addColorStop(.5, '#0A0F1C'); gr.addColorStop(1, '#06080F');
+  b.fillStyle = gr; b.fillRect(0, 0, W, H);
+  gr = b.createRadialGradient(W/2, 860, 60, W/2, 860, 760);
+  gr.addColorStop(0, `rgba(${T.bgGlow},.16)`); gr.addColorStop(1, `rgba(${T.bgGlow},0)`);
+  b.fillStyle = gr; b.fillRect(0, 0, W, H);
+  b.strokeStyle = `rgba(${T.bgGlow},.05)`; b.lineWidth = 2;
+  for (let x = 0; x <= W; x += 90){ b.beginPath(); b.moveTo(x, 0); b.lineTo(x, H); b.stroke(); }
+  for (let y = 0; y <= H; y += 90){ b.beginPath(); b.moveTo(0, y); b.lineTo(W, y); b.stroke(); }
+  const vg = b.createRadialGradient(W/2, H/2, 300, W/2, H/2, 1150);
+  vg.addColorStop(0, 'rgba(6,8,15,0)'); vg.addColorStop(1, 'rgba(6,8,15,.85)');
+  b.fillStyle = vg; b.fillRect(0, 0, W, H);
+  // تدرجات الكوب (بإحداثيات 100x115)
+  cupFill = g.createLinearGradient(0, 0, 100, 0);
+  cupFill.addColorStop(0, T.fill[0]); cupFill.addColorStop(.45, T.fill[1]); cupFill.addColorStop(1, T.fill[2]);
+  cupStroke = g.createLinearGradient(0, 0, 0, 110);
+  cupStroke.addColorStop(0, T.s); cupStroke.addColorStop(1, T.p);
+  // الكرات
+  sprites.base = makeOrbSprite(T.p);
+  sprites.target = makeOrbSprite(T.target);
+  sprites.win = makeOrbSprite(T.win === '#FFD166' ? '#22E58B' : T.win);
+}
+
+/* =====================================================================
+   10) أدوات الرسم العامة
+   ===================================================================== */
+function roundRect(x, y, w, h, r){
+  g.beginPath();
+  g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.quadraticCurveTo(x + w, y, x + w, y + r);
+  g.lineTo(x + w, y + h - r); g.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  g.lineTo(x + r, y + h); g.quadraticCurveTo(x, y + h, x, y + h - r);
+  g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y); g.closePath();
+}
+function wrapLines(txt, maxW){
+  const words = txt.split(' '), lines = []; let cur = '';
+  for (const w of words){
+    const test = cur ? cur + ' ' + w : w;
+    if (g.measureText(test).width > maxW && cur){ lines.push(cur); cur = w; } else cur = test;
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+function drawText(txt, x, y, o){
+  if (!txt) return;
+  g.save();
+  g.globalAlpha = o.alpha ?? 1;
+  g.font = `${o.weight || 900} ${o.size}px ${FONT}`;
+  g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  let size = o.size;
+  if (o.fit){ while (g.measureText(txt).width > o.fit && size > 30){ size -= 2; g.font = `${o.weight || 900} ${size}px ${FONT}`; } }
+  const lines = o.lines || (o.nowrap || o.fit ? [txt] : wrapLines(txt, o.maxW || 980));
+  if (o.scale && o.scale !== 1){ const py = o.pivotY ?? y; g.translate(x, py); g.scale(o.scale, o.scale); g.translate(-x, -py); }
+  lines.forEach((ln, i) => {
+    const yy = y + i * size * 1.14;
+    if (o.stroke){ g.lineJoin = 'round'; g.lineWidth = o.stroke; g.strokeStyle = '#000'; g.strokeText(ln, x, yy); }
+    if (o.glow){ g.shadowColor = o.glow; g.shadowBlur = o.glowBlur || 26; }
+    g.fillStyle = o.color; g.fillText(ln, x, yy); g.shadowBlur = 0;
+  });
+  g.restore();
+}
+function pill(txt, cx, cy, color, alpha, { size=40, h=76, fill=null, textColor=null, glow=18, maxW=960 } = {}){
+  if (alpha < 0.01) return;
+  g.save(); g.globalAlpha = alpha;
+  let fs = size; g.font = `900 ${fs}px ${FONT}`;
+  while (g.measureText(txt).width > maxW - 70 && fs > 24){ fs -= 2; g.font = `900 ${fs}px ${FONT}`; }
+  const w = Math.min(maxW, g.measureText(txt).width + 70);
+  roundRect(cx - w/2, cy - h/2, w, h, h/2);
+  g.fillStyle = fill || 'rgba(255,255,255,.06)'; g.shadowColor = color; g.shadowBlur = glow; g.fill();
+  g.shadowBlur = 0; g.lineWidth = 3; g.strokeStyle = color; g.stroke();
+  g.fillStyle = textColor || color; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(txt, cx, cy + 2);
+  g.restore();
+}
+
+/* =====================================================================
+   11) التخطيط (مناطق آمنة لـ Shorts: الهوك أعلى — الشريط فوق واجهة يوتيوب السفلية)
+   ===================================================================== */
+const LAY = {
+  hookY:300, lvY:492,
+  cupBaseY:715,
+  arena:{ x:60, y:560, w:960, h:570 },
+  q1Y:1196, q2Y:1276, barY:1330, countX:905, countY:1347,
+  resY:1222, resSubY:1310,
+  wmY:1418, ctaY:1500
+};
+const L = {};
+function cupLayout(n){
+  L.n = n; L.margin = 40; L.spacing = (W - 80) / n;
+  L.cupW = Math.min(L.spacing * 0.84, 220); L.cupH = L.cupW * 1.15;
+  L.baseY = LAY.cupBaseY; L.numY = L.baseY + L.cupH + 64; L.numR = Math.min(50, L.spacing * 0.3);
+}
+const slotX = i => L.margin + L.spacing * (i + 0.5) - L.cupW / 2;
+
+/* =====================================================================
+   12) لعبة الأكواب 💎
+   ===================================================================== */
+const CUP = {
+  body:  new Path2D('M30 6 Q50 -2 70 6 L92 98 Q50 112 8 98 Z'),
+  band1: new Path2D('M22 40 Q50 46 78 40'),
+  band2: new Path2D('M15 70 Q50 78 85 70'),
+  shine: new Path2D('M37 13 L24 86'),
+  rim:   (() => { const p = new Path2D(); p.ellipse(50, 98, 42, 8, 0, 0, Math.PI * 2); return p; })()
+};
+function buildCups(n){
+  cupLayout(n);
+  S.cups = []; S.slotOf = []; S.nums = []; S.numRight = -1;
+  for (let i = 0; i < n; i++){
+    S.cups.push({ id:i, x:slotX(i), y:L.baseY, lift:0, liftT:0, z:0, win:false, gem:'', gold:false });
+    S.slotOf[i] = i; S.nums.push({ v:0, t:0 });
+  }
+}
+const cupAtSlot = s => S.slotOf.indexOf(s);
+
+function drawGem(c){
+  if (!c.gem) return;
+  const a = clamp(c.lift * 1.6, 0, 1);
+  if (a < 0.02) return;
+  const size = L.cupW * 0.52 * (0.6 + 0.4 * a);
+  g.save(); g.globalAlpha = a;
+  g.font = `${size}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'bottom';
+  g.shadowColor = c.gold ? '#FFD166' : '#38BDF8'; g.shadowBlur = 30;
+  g.fillText(c.gem, c.x + L.cupW / 2, c.y + L.cupH * 0.99);
+  g.restore();
+}
+function drawCup(c){
+  const s = L.cupW / 100, x = c.x, y = c.y - c.lift * L.cupH * 0.78;
+  const winCol = T.win;
+  g.save(); g.translate(x, y); g.scale(s, s);
+  g.shadowColor = c.win ? winCol : T.p; g.shadowBlur = c.win ? 46 : 18;
+  g.fillStyle = cupFill; g.fill(CUP.body); g.shadowBlur = 0;
+  g.lineWidth = 3; g.strokeStyle = c.win ? winCol : cupStroke; g.stroke(CUP.body);
+  g.lineWidth = 2.5; g.globalAlpha = .75; g.strokeStyle = T.p; g.stroke(CUP.band1);
+  g.strokeStyle = T.s; g.stroke(CUP.band2); g.globalAlpha = 1;
+  g.lineCap = 'round'; g.lineWidth = 5; g.strokeStyle = 'rgba(255,255,255,.28)'; g.stroke(CUP.shine);
+  g.fillStyle = T.rim; g.fill(CUP.rim);
+  g.lineWidth = 3; g.strokeStyle = c.win ? winCol : cupStroke; g.stroke(CUP.rim);
+  g.restore();
+}
+function drawCupsScene(){
+  if (!S.cups.length) return;
+  const ty = L.baseY + L.cupH - 4;
+  const gr = g.createLinearGradient(40, 0, W - 40, 0);
+  gr.addColorStop(0, T.p + '00'); gr.addColorStop(.25, T.p); gr.addColorStop(.5, T.s); gr.addColorStop(.75, T.p); gr.addColorStop(1, T.p + '00');
+  g.save(); g.globalAlpha = .6; g.fillStyle = gr; g.shadowColor = T.p; g.shadowBlur = 30; g.fillRect(40, ty, W - 80, 8); g.restore();
+  S.cups.forEach(drawGem);
+  [...S.cups].sort((a, b) => a.z - b.z).forEach(drawCup);
+  S.nums.forEach((n, i) => {
+    if (n.v < 0.02) return;
+    const cx = slotX(i) + L.cupW / 2, r = L.numR * n.v, right = S.numRight === i;
+    g.save(); g.beginPath(); g.arc(cx, L.numY, r, 0, Math.PI * 2);
+    g.fillStyle = right ? T.win : T.p; g.shadowColor = g.fillStyle; g.shadowBlur = right ? 40 : 22; g.fill();
+    g.shadowBlur = 0; g.fillStyle = '#06080F'; g.font = `900 ${Math.round(r * 1.25)}px ${FONT}`;
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(i + 1), cx, L.numY + r * 0.08);
+    g.restore();
+  });
+  drawText(S.sub, W/2, L.numY + 22, { size:58, color:T.p, stroke:10, glow:T.p, alpha:S.fade.sub.v, fit:980 });
+}
+
+async function swapSlots(sa, sb, ms, feint = false){
+  const A = S.cups[cupAtSlot(sa)], B = S.cups[cupAtSlot(sb)];
+  const xa = slotX(sa), xb = slotX(sb), y0 = L.baseY;
+  const arc = Math.min(Math.abs(xb - xa) * 0.32, L.cupH * 0.75);
+  A.z = 2; B.z = 1;
+  AUDIO.whoosh(ms);
+  await tween(ms, t => {
+    const p = feint ? Math.sin(Math.PI * t) * 0.38 : ease(t), s = Math.sin(Math.PI * p);
+    A.x = lerp(xa, xb, p); A.y = y0 - arc * s;
+    B.x = lerp(xb, xa, p); B.y = y0 + arc * 0.4 * s;
+  });
+  A.z = B.z = 0;
+  if (!feint){ S.slotOf[A.id] = sb; S.slotOf[B.id] = sa; }
+  A.x = slotX(S.slotOf[A.id]); A.y = y0; B.x = slotX(S.slotOf[B.id]); B.y = y0;
+}
+let lastPair = '';
+function randomPair(n){
+  let a, b, key, guard = 0;
+  do { a = randInt(n); b = randInt(n); key = Math.min(a, b) + '-' + Math.max(a, b); guard++; }
+  while ((a === b || key === lastPair) && guard < 50);
+  lastPair = key; return [a, b];
+}
+
+async function runCups(lvIdx){
+  const lv = CUP_LEVELS[lvIdx];
+  buildCups(lv.cups);
+  const target = randInt(lv.cups);
+  if (lv.twoGems){
+    let decoy; do { decoy = randInt(lv.cups); } while (decoy === target);
+    S.cups[target].gem = '👑'; S.cups[target].gold = true; S.cups[decoy].gem = '💎';
+  } else S.cups[target].gem = '💎';
+
+  // البداية السريعة: الأكواب مرفوعة من أول إطار
+  S.cups.forEach(c => { c.lift = c.liftT = 1; });
+  S.sub = lv.twoGems ? TEXT.cupsShowCrown : TEXT.cupsShow; fadeTo('sub', 1);
+  AUDIO.pop();
+  await sleep(CONFIG.cupShowMs);
+  S.cups.forEach(c => c.liftT = 0);
+  AUDIO.whoosh(150, 0.2);
+  await sleep(300);                                  // الحركة تبدأ عند ~1.2 ثانية
+  fadeTo('sub', 0);
+
+  for (let i = 0; i < lv.moves; i++){
+    const k = lv.moves > 1 ? i / (lv.moves - 1) : 1;
+    const ms = lerp(lv.speedStart, lv.speedEnd, k * k);
+    const [a, b] = randomPair(lv.cups);
+    await swapSlots(a, b, ms);
+    if (lv.fakes > 0 && Math.random() < lv.fakes && i < lv.moves - 1){
+      if (Math.random() < 0.55){ const [fa, fb] = randomPair(lv.cups); await swapSlots(fa, fb, ms * 0.9, true); }
+      else await sleep(rand(300, 560));
+    } else await sleep(ms * 0.06);
+  }
+  await sleep(160);
+  for (let i = 0; i < lv.cups; i++){ S.nums[i].t = 1; AUDIO.tick(0.1); await sleep(70); }
+
+  S.q1 = TEXT.cupQ1.replace('{gem}', lv.twoGems ? '👑' : '💎');
+  S.q2 = TEXT.cupQ2.replace('{n}', lv.cups);
+  await countdown();
+
+  const n = S.slotOf[target] + 1;
+  S.cups[target].liftT = 1; S.cups[target].win = true; S.numRight = n - 1;
+  revealFx(S.cups[target].x + L.cupW / 2, L.baseY + L.cupH * 0.5, n);
+  await sleep(650);
+  S.cups.forEach(c => c.liftT = 1);
+  await sleep(CONFIG.endHoldMs - 650);
+}
+
+/* =====================================================================
+   13) لعبة الكرات 🔮
+   ===================================================================== */
+function buildOrbs(count){
+  const A = LAY.arena;
+  const r = count <= 12 ? 48 : count <= 18 ? 43 : 38;
+  S.orbs = [];
+  let guard = 0;
+  while (S.orbs.length < count && guard < 5000){
+    guard++;
+    const o = { x:rand(A.x + r, A.x + A.w - r), y:rand(A.y + r, A.y + A.h - r), vx:0, vy:0, r, num:0 };
+    if (S.orbs.every(p => Math.hypot(p.x - o.x, p.y - o.y) > r * 2.3)) S.orbs.push(o);
+  }
+  S.orbTarget = randInt(S.orbs.length);
+  S.orbMix = 1; S.orbLabel = 1; S.orbNums = 0; S.orbWin = false; S.orbSpeedMul = 1;
+}
+function setOrbSpeeds(speed){
+  S.orbs.forEach(o => {
+    const a = rand(0, Math.PI * 2), m = speed * rand(0.8, 1.15);
+    o.vx = Math.cos(a) * m; o.vy = Math.sin(a) * m;
+  });
+}
+let lastCollide = 0;
+function stepOrbs(dt){
+  const A = LAY.arena, orbs = S.orbs, mul = S.orbSpeedMul;
+  for (let sub = 0; sub < 3; sub++){
+    const h = dt / 3;
+    for (const o of orbs){
+      o.x += o.vx * mul * h; o.y += o.vy * mul * h;
+      if (o.x < A.x + o.r){ o.x = A.x + o.r; o.vx = Math.abs(o.vx); }
+      if (o.x > A.x + A.w - o.r){ o.x = A.x + A.w - o.r; o.vx = -Math.abs(o.vx); }
+      if (o.y < A.y + o.r){ o.y = A.y + o.r; o.vy = Math.abs(o.vy); }
+      if (o.y > A.y + A.h - o.r){ o.y = A.y + A.h - o.r; o.vy = -Math.abs(o.vy); }
+    }
+    for (let i = 0; i < orbs.length; i++){
+      for (let j = i + 1; j < orbs.length; j++){
+        const a = orbs[i], b = orbs[j];
+        const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy), min = a.r + b.r;
+        if (d > 0 && d < min){
+          const nx = dx / d, ny = dy / d, push = (min - d) / 2;
+          a.x -= nx * push; a.y -= ny * push; b.x += nx * push; b.y += ny * push;
+          const va = a.vx * nx + a.vy * ny, vb = b.vx * nx + b.vy * ny;
+          if (va - vb > 0){   // اصطدام مرن لكرتين متساويتين
+            a.vx += (vb - va) * nx; a.vy += (vb - va) * ny;
+            b.vx += (va - vb) * nx; b.vy += (va - vb) * ny;
+            const now = performance.now();
+            if (now - lastCollide > 70){ lastCollide = now; AUDIO.collide(); }
+          }
+        }
+      }
+    }
+  }
+}
+function drawOrbsScene(now){
+  if (!S.orbs.length) return;
+  const A = LAY.arena;
+  // إطار الساحة
+  g.save(); roundRect(A.x - 14, A.y - 14, A.w + 28, A.h + 28, 36);
+  g.fillStyle = 'rgba(255,255,255,.025)'; g.fill();
+  g.lineWidth = 3; g.strokeStyle = T.p + '88'; g.shadowColor = T.p; g.shadowBlur = 22; g.stroke(); g.restore();
+
+  const pad = 40, sz = ORB_SPRITE_R * 2 + pad * 2;
+  S.orbs.forEach((o, i) => {
+    const sc = o.r / ORB_SPRITE_R, d = sz * sc;
+    const isT = i === S.orbTarget;
+    g.drawImage(sprites.base, o.x - d/2, o.y - d/2, d, d);
+    if (isT && S.orbMix > 0.01){
+      const pulse = 1 + Math.sin(now / 120) * 0.08 * S.orbMix;
+      const dd = d * pulse;
+      g.save(); g.globalAlpha = S.orbMix; g.drawImage(sprites.target, o.x - dd/2, o.y - dd/2, dd, dd); g.restore();
+    }
+    if (isT && S.orbWin){
+      const dd = d * (1.15 + Math.sin(now / 140) * 0.05);
+      g.drawImage(sprites.win, o.x - dd/2, o.y - dd/2, dd, dd);
+    }
+  });
+  // حلقة الهدف + العنوان
+  if (S.orbLabel > 0.01 && S.orbTarget >= 0){
+    const o = S.orbs[S.orbTarget], k = (now / 900) % 1;
+    g.save(); g.globalAlpha = S.orbLabel;
+    g.lineWidth = 6; g.strokeStyle = T.target; g.shadowColor = T.target; g.shadowBlur = 24;
+    g.beginPath(); g.arc(o.x, o.y, o.r * 1.45, 0, Math.PI * 2); g.stroke();
+    g.globalAlpha = S.orbLabel * (1 - k); g.lineWidth = 4;
+    g.beginPath(); g.arc(o.x, o.y, o.r * (1.45 + k * 0.9), 0, Math.PI * 2); g.stroke();
+    g.restore();
+    const ly = o.y - o.r * 1.45 - 34 < A.y + 10 ? o.y + o.r * 1.45 + 70 : o.y - o.r * 1.45 - 30;
+    const lx = clamp(o.x, 260, W - 260);
+    pill(TEXT.orbLabel, lx, ly, T.target, S.orbLabel, { size:38, h:70, fill:'rgba(6,8,15,.85)' });
+  }
+  // الأرقام
+  if (S.orbNums > 0.01){
+    S.orbs.forEach((o, i) => {
+      g.save(); g.globalAlpha = S.orbNums;
+      const fs = Math.round(o.r * (o.num >= 10 ? 0.82 : 0.98));
+      g.font = `900 ${fs}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.lineWidth = 8; g.lineJoin = 'round'; g.strokeStyle = '#000'; g.strokeText(o.num, o.x, o.y + 2);
+      g.fillStyle = (S.orbWin && i === S.orbTarget) ? '#FFFFFF' : '#F5FAFF'; g.fillText(o.num, o.x, o.y + 2);
+      g.restore();
+    });
+  }
+}
+
+async function runOrbs(lvIdx){
+  const lv = ORB_LEVELS[lvIdx];
+  buildOrbs(lv.count);
+  // البداية السريعة: الكرات تتحرك ببطء من أول إطار بينما الهدف مضيء
+  setOrbSpeeds(lv.speed * 0.22);
+  S.orbMoving = true;
+  AUDIO.pop();
+  await sleep(CONFIG.orbIntroMs - 350);
+  // الهدف يذوب بنفس لون الباقي
+  await tween(350, t => { S.orbMix = 1 - t; S.orbLabel = 1 - t; });
+  S.orbMix = 0; S.orbLabel = 0;
+
+  // الفوضى: السرعة تتزايد + ومضات إطفاء للمستويات 7-10
+  const base = lv.speed;
+  S.orbs.forEach(o => { const m = Math.hypot(o.vx, o.vy) || 1; o.vx *= base / m * rand(0.85, 1.15); o.vy *= base / m * rand(0.85, 1.15); });
+  const flickers = [];
+  for (let i = 0; i < lv.flicker; i++) flickers.push(rand(0.18, 0.9) * lv.chaosMs);
+  flickers.sort((a, b) => a - b);
+  const t0 = performance.now();
+  let nextWhoosh = 0, fi = 0;
+  await tween(lv.chaosMs, t => {
+    S.orbSpeedMul = 1 + 0.8 * t;
+    const el = performance.now() - t0;
+    if (el >= nextWhoosh){ AUDIO.whoosh(220, 0.12 + 0.12 * t); nextWhoosh = el + lerp(900, 420, t); }
+    if (fi < flickers.length && el >= flickers[fi]){
+      fi++; S.dimT = 1; AUDIO.tick(0.15);
+      setTimeout(() => { S.dimT = 0; }, rand(160, 260));
+    }
+  });
+  S.dimT = 0;
+  // التجميد
+  S.orbMoving = false;
+  AUDIO.noiseHit({ dur:0.12, type:'lowpass', f1:900, vol:0.3 });
+  // ترقيم من الأعلى لليسار إلى الأسفل لليمين (سهل القراءة)
+  const rowH = S.orbs[0].r * 2.2;
+  [...S.orbs].sort((a, b) => (Math.round(a.y / rowH) - Math.round(b.y / rowH)) || (a.x - b.x))
+             .forEach((o, i) => o.num = i + 1);
+  await sleep(200);
+  await tween(300, t => { S.orbNums = t; });
+  AUDIO.tick(0.12);
+
+  S.q1 = TEXT.orbQ1; S.q2 = TEXT.orbQ2;
+  await countdown();
+
+  const o = S.orbs[S.orbTarget];
+  S.orbWin = true;
+  revealFx(o.x, o.y, o.num);
+  await sleep(CONFIG.endHoldMs);
+}
+
+/* =====================================================================
+   14) العد التنازلي (3 ثوانٍ + نبض قلب) والكشف
+   ===================================================================== */
+async function countdown(){
+  S.timer = 1; fadeTo('q', 1);
+  const total = CONFIG.countdownMs;
+  let last = 99;
+  await tween(total, t => {
+    S.timer = 1 - t;
+    const sec = Math.ceil(total * (1 - t) / 1000);
+    if (sec !== last && sec > 0){
+      last = sec; S.count = String(sec); S.countAt = performance.now();
+      AUDIO.heartbeat(sec === 1 ? 1.25 : 1); AUDIO.tick(0.1);
+    }
+  });
+  S.count = ''; S.timer = -1; fadeTo('q', 0);
+}
+function revealFx(x, y, n){
+  AUDIO.reveal();
+  S.flash = 0.45;
+  burst(x, y);
+  S.result = TEXT.reveal.replace('{n}', n); S.resultSub = TEXT.revealSub;
+  S.resultAt = performance.now(); fadeTo('res', 1);
+}
+
+/* =====================================================================
+   15) القصاصات الاحتفالية
+   ===================================================================== */
+function burst(cx, cy){
+  const cols = [T.p, T.s, '#FFD166', '#FFFFFF', T.win];
+  for (let i = 0; i < 150; i++){
+    const a = rand(-Math.PI, 0), sp = rand(500, 1500);
+    S.parts.push({ x:cx, y:cy, vx:Math.cos(a) * sp * rand(.4, 1.1), vy:Math.sin(a) * sp - rand(200, 600),
+      s:rand(12, 24), r:rand(0, 6), vr:rand(-8, 8), c:cols[randInt(cols.length)], life:rand(1.3, 2) });
+  }
+  for (let i = 0; i < 90; i++){
+    S.parts.push({ x:rand(0, W), y:rand(-300, -20), vx:rand(-80, 80), vy:rand(200, 600),
+      s:rand(12, 22), r:rand(0, 6), vr:rand(-5, 5), c:cols[randInt(cols.length)], life:rand(1.8, 2.6) });
+  }
+}
+
+/* =====================================================================
+   16) حلقة الرسم الرئيسية
+   ===================================================================== */
+function update(dt){
+  const k = 1 - Math.exp(-dt * 10), kl = 1 - Math.exp(-dt * 13);
+  Object.values(S.fade).forEach(f => f.v += (f.t - f.v) * k);
+  S.cups.forEach(c => c.lift += (c.liftT - c.lift) * kl);
+  S.nums.forEach(n => n.v += (n.t - n.v) * (1 - Math.exp(-dt * 16)));
+  S.flash = Math.max(0, S.flash - dt * 1.6);
+  S.dim += (S.dimT * 0.86 - S.dim) * (1 - Math.exp(-dt * 30));
+  if (S.orbMoving) stepOrbs(dt);
+  S.parts = S.parts.filter(p => p.life > 0 && p.y < H + 40);
+  S.parts.forEach(p => { p.vy += 1700 * dt; p.vx *= 0.99; p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt; p.life -= dt; });
+}
+
+function draw(now){
+  g.drawImage(bg, 0, 0);
+  const F = S.fade;
+
+  // ---- الهوك ----
+  if (F.hook.v > 0.01 && S.hook){
+    g.font = `900 92px ${FONT}`;
+    let size = 92, lines = wrapLines(S.hook, 960);
+    if (lines.length > 2){ size = 80; g.font = `900 80px ${FONT}`; lines = wrapLines(S.hook, 960); }
+    if (lines.length > 3){ size = 68; g.font = `900 68px ${FONT}`; lines = wrapLines(S.hook, 960); }
+    const total = lines.length * size * 1.14;
+    const y0 = LAY.hookY - total / 2 + size * 0.82;
+    drawText(S.hook, W/2, y0, { size, lines, color:'#FFFFFF', stroke:18, glow:T.p, glowBlur:30,
+      alpha:F.hook.v, scale:1 + Math.sin(now / 260) * 0.018, pivotY:LAY.hookY });
+  }
+  pill(S.lvText, W/2, LAY.lvY, S.impossible ? '#FF2E63' : T.p, F.lv.v, { size:38, h:72 });
+
+  // ---- اللعبة ----
+  if (mode === 'cups') drawCupsScene(); else drawOrbsScene(now);
+  if (S.dim > 0.01){ g.save(); g.globalAlpha = S.dim; g.fillStyle = '#000'; g.fillRect(0, LAY.arena.y - 40, W, LAY.arena.h + 80); g.restore(); }
+
+  // ---- السؤال + شريط العد + الرقم ----
+  if (F.q.v > 0.01){
+    const a = F.q.v, dy = (1 - a) * 26;
+    drawText(S.q1, W/2, LAY.q1Y + dy, { size:72, color:'#FFFFFF', stroke:12, glow:T.s, alpha:a, fit:990 });
+    drawText(S.q2, W/2, LAY.q2Y + dy, { size:72, color:T.p, stroke:12, glow:T.p, alpha:a, fit:990 });
+    if (S.timer >= 0){
+      const bx = 130, by = LAY.barY, bw = 680, bh = 34, danger = S.timer < 0.34;
+      g.save(); g.globalAlpha = a;
+      roundRect(bx, by, bw, bh, bh/2); g.fillStyle = 'rgba(255,255,255,.08)'; g.fill();
+      g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,.2)'; g.stroke();
+      if (S.timer > 0.005){
+        const gr = g.createLinearGradient(bx, 0, bx + bw, 0);
+        gr.addColorStop(0, danger ? '#FF2E63' : T.p); gr.addColorStop(1, danger ? '#FFD166' : T.s);
+        roundRect(bx, by, Math.max(bh, bw * S.timer), bh, bh/2);
+        g.fillStyle = gr; g.shadowColor = danger ? '#FF2E63' : T.p; g.shadowBlur = 24; g.fill();
+      }
+      // دائرة الرقم 3-2-1
+      const pop = 1 + 0.3 * Math.max(0, 1 - (now - S.countAt) / 260);
+      g.translate(LAY.countX, LAY.countY); g.scale(pop, pop);
+      g.beginPath(); g.arc(0, 0, 60, 0, Math.PI * 2);
+      g.fillStyle = danger ? '#FF2E63' : '#FFD166'; g.shadowColor = g.fillStyle; g.shadowBlur = 36; g.fill();
+      g.shadowBlur = 0; g.fillStyle = '#06080F'; g.font = `900 78px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(S.count, 0, 4);
+      g.restore();
+    }
+  }
+
+  // ---- الكشف ----
+  if (F.res.v > 0.01){
+    const k = Math.min(1, (now - S.resultAt) / 420);
+    const sc = 0.45 + 0.55 * (1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2));
+    drawText(S.result, W/2, LAY.resY, { size:100, color:'#FFD166', stroke:16, glow:'#FFD166', glowBlur:34,
+      alpha:F.res.v, scale:sc, pivotY:LAY.resY - 36, fit:990 });
+    drawText(S.resultSub, W/2, LAY.resSubY, { size:58, color:'#FFFFFF', stroke:10, glow:T.s, alpha:F.res.v, fit:990 });
+  }
+
+  // ---- العلامة المائية + زر الاشتراك ----
+  if (CONFIG.watermark){
+    g.save(); g.font = `800 36px ${FONT}`; g.fillStyle = 'rgba(255,255,255,.42)';
+    g.textAlign = 'center'; g.fillText(CONFIG.watermark, W/2, LAY.wmY); g.restore();
+  }
+  const pulse = (Math.sin(now / 320) + 1) / 2;
+  pill(TEXT.cta, W/2, LAY.ctaY, '#FF2E63', 1, { size:42, h:100, fill:'rgba(255,46,99,.16)', textColor:'#FFFFFF',
+    glow:16 + pulse * 26, maxW:940 });
+
+  // ---- بطاقة المستوى التالي / النهاية ----
+  if (F.card.v > 0.01){
+    g.save(); g.globalAlpha = F.card.v * 0.88; g.fillStyle = '#06080F'; g.fillRect(0, 0, W, H); g.restore();
+    drawText(S.card, W/2, 900, { size:130, color:'#FFFFFF', stroke:18, glow:T.p, glowBlur:40, alpha:F.card.v, fit:980 });
+    drawText(S.cardSub, W/2, 1010, { size:60, color:T.p, stroke:10, glow:T.p, alpha:F.card.v, fit:980 });
+    pill(TEXT.cta, W/2, LAY.ctaY, '#FF2E63', F.card.v, { size:42, h:100, fill:'rgba(255,46,99,.16)', textColor:'#FFFFFF', glow:30, maxW:940 });
+  }
+
+  // ---- القصاصات + الوميض ----
+  S.parts.forEach(p => {
+    g.save(); g.translate(p.x, p.y); g.rotate(p.r); g.globalAlpha = Math.min(1, p.life / 0.5);
+    g.fillStyle = p.c; g.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); g.restore();
+  });
+  if (S.flash > 0.01){ g.save(); g.globalAlpha = S.flash; g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.restore(); }
+}
+
+let CAPTURE = null;   // يلتقط الإطار بعد رسمه أثناء التسجيل
+let lastT = performance.now();
+function frame(now){
+  const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
+  update(dt); draw(now);
+  if (CAPTURE) CAPTURE(now);
+  requestAnimationFrame(frame);
+}
+
+/* =====================================================================
+   17) تشغيل مستوى / المستويات العشرة
+   ===================================================================== */
+function resetScene(){
+  S.sub = ''; S.q1 = ''; S.q2 = ''; S.timer = -1; S.count = '';
+  S.result = ''; S.resultSub = ''; S.parts = []; S.flash = 0; S.dim = 0; S.dimT = 0;
+  S.cups = []; S.nums = []; S.orbs = []; S.orbMoving = false; S.orbNums = 0; S.orbLabel = 0; S.orbWin = false;
+  ['sub', 'q', 'res'].forEach(k => { fadeTo(k, 0); S.fade[k].v = 0; });
+}
+function setHeader(lvIdx){
+  level = lvIdx;
+  const lvObj = (mode === 'cups' ? CUP_LEVELS : ORB_LEVELS)[lvIdx];
+  S.hook = currentHook();
+  S.lvText = `LEVEL ${lvIdx + 1} • ${tierOf(lvObj)}`;
+  S.impossible = lvObj.tier === 3;
+  fadeTo('hook', 1); fadeTo('lv', 1); S.fade.hook.v = 1; S.fade.lv.v = 1;
+}
+function idleScene(){
+  resetScene(); setHeader(level);
+  if (mode === 'cups'){ buildCups(CUP_LEVELS[level].cups); }
+  else { buildOrbs(ORB_LEVELS[level].count); S.orbMix = 0; S.orbLabel = 0; }
+}
+async function playLevel(lvIdx){
+  resetScene(); setHeader(lvIdx);
+  if (mode === 'cups') await runCups(lvIdx); else await runOrbs(lvIdx);
+}
+async function playAll(){
+  for (let i = 0; i < 10; i++){
+    if (i > 0){
+      // بطاقة "LEVEL N" سريعة بين المستويات
+      S.card = `LEVEL ${i + 1}`;
+      S.cardSub = tierOf((mode === 'cups' ? CUP_LEVELS : ORB_LEVELS)[i]);
+      fadeTo('card', 1); AUDIO.whoosh(300, 0.35);
+      await sleep(CONFIG.levelCardMs * 0.55);
+      resetScene(); setHeader(i);
+      if (mode === 'cups') buildCups(CUP_LEVELS[i].cups);
+      await sleep(CONFIG.levelCardMs * 0.45);
+      fadeTo('card', 0);
+      await sleep(120);
+    }
+    if (mode === 'cups') await runCups(i); else { resetScene(); setHeader(i); await runOrbs(i); }
+  }
+  // بطاقة النهاية (تحفيز التعليقات)
+  S.card = TEXT.finalTitle; S.cardSub = TEXT.finalSub; fadeTo('card', 1); AUDIO.pop();
+  await sleep(2200);
+}
+
+/* =====================================================================
+   18) صانع ملف MP4 حقيقي (بدون مكتبات) — المدة مكتوبة في بداية الملف
+   ===================================================================== */
+const MP4 = (() => {
+  const te = new TextEncoder(), str = s => te.encode(s);
+  const u8 = n => [n & 255], u16 = n => [(n >> 8) & 255, n & 255];
+  const u32 = n => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+  const zeros = n => new Array(n).fill(0);
+  const list32 = arr => { const b = new Uint8Array(arr.length * 4), d = new DataView(b.buffer); arr.forEach((v, i) => d.setUint32(i * 4, v >>> 0)); return b; };
+  function box(type, ...parts){
+    let len = 8; for (const p of parts) len += p.length;
+    const out = new Uint8Array(len); new DataView(out.buffer).setUint32(0, len); out.set(str(type), 4);
+    let o = 8; for (const p of parts){ out.set(p, o); o += p.length; } return out;
+  }
+  const full = (type, v, flags, ...parts) => box(type, [v, (flags >> 16) & 255, (flags >> 8) & 255, flags & 255], ...parts);
+  const MATRIX = [...u32(0x10000), ...u32(0), ...u32(0), ...u32(0), ...u32(0x10000), ...u32(0), ...u32(0), ...u32(0), ...u32(0x40000000)];
+  const desc = (tag, bytes) => [tag, bytes.length, ...bytes];
+  function stts(deltas){
+    const runs = [];
+    deltas.forEach(d => { const r = runs[runs.length - 1]; if (r && r[1] === d) r[0]++; else runs.push([1, d]); });
+    return full('stts', 0, 0, u32(runs.length), list32(runs.flat()));
+  }
+  const stbl = (entry, deltas, sizes, offsets, keys) => box('stbl',
+    full('stsd', 0, 0, u32(1), entry), stts(deltas),
+    ...(keys ? [full('stss', 0, 0, u32(keys.length), list32(keys))] : []),
+    full('stsc', 0, 0, u32(1), u32(1), u32(1), u32(1)),
+    full('stsz', 0, 0, u32(0), u32(sizes.length), list32(sizes)),
+    full('stco', 0, 0, u32(offsets.length), list32(offsets)));
+  function trak(id, video, durMs, ts, mediaDur, w, h, stblBox){
+    return box('trak',
+      full('tkhd', 0, 3, u32(0), u32(0), u32(id), u32(0), u32(durMs), zeros(8), u16(0), u16(0),
+        u16(video ? 0 : 0x0100), u16(0), MATRIX, u32((w * 65536) >>> 0), u32((h * 65536) >>> 0)),
+      box('mdia',
+        full('mdhd', 0, 0, u32(0), u32(0), u32(ts), u32(mediaDur), u16(0x55C4), u16(0)),
+        full('hdlr', 0, 0, u32(0), str(video ? 'vide' : 'soun'), zeros(12), str(video ? 'VideoHandler' : 'SoundHandler'), [0]),
+        box('minf',
+          video ? full('vmhd', 0, 1, zeros(8)) : full('smhd', 0, 0, zeros(4)),
+          box('dinf', full('dref', 0, 0, u32(1), full('url ', 0, 1))),
+          stblBox)));
+  }
+  function build(video, audio){
+    const VTS = 90000, v0 = video.chunks[0].ts;
+    const vT = video.chunks.map(c => Math.round((c.ts - v0) * VTS / 1e6));
+    const vD = vT.map((t, i) => i < vT.length - 1 ? Math.max(1, vT[i + 1] - t) : Math.max(1, Math.round((video.chunks[i].dur || 16667) * VTS / 1e6)));
+    const vDur = vD.reduce((a, b) => a + b, 0);
+    const vKeys = []; video.chunks.forEach((c, i) => { if (c.key) vKeys.push(i + 1); });
+    let aD = [], aDur = 0, aTS = 1;
+    if (audio && audio.chunks.length){
+      aTS = audio.codec === 'opus' ? 48000 : audio.sampleRate;
+      aD = audio.chunks.map(c => Math.max(1, Math.round((c.dur || 20000) * aTS / 1e6)));
+      aDur = aD.reduce((a, b) => a + b, 0);
+    } else audio = null;
+    const durMs = Math.round(Math.max(vDur / VTS, audio ? aDur / aTS : 0) * 1000);
+    const order = video.chunks.map((c, i) => ({ t:'v', i, time:c.ts - v0, size:c.data.byteLength }));
+    if (audio){ const a0 = audio.chunks[0].ts; audio.chunks.forEach((c, i) => order.push({ t:'a', i, time:c.ts - a0, size:c.data.byteLength })); }
+    order.sort((a, b) => a.time - b.time);
+    const avc1 = box('avc1', zeros(6), u16(1), zeros(16), u16(video.width), u16(video.height),
+      u32(0x00480000), u32(0x00480000), u32(0), u16(1), zeros(32), u16(0x0018), u16(0xffff), box('avcC', video.avcC));
+    let aEntry = null;
+    if (audio){
+      const head = [...zeros(6), ...u16(1), ...zeros(8), ...u16(audio.channels), ...u16(16), ...u16(0), ...u16(0), ...u32((aTS * 65536) >>> 0)];
+      if (audio.codec === 'opus') aEntry = box('Opus', head, box('dOps', u8(0), u8(audio.channels), u16(audio.preSkip || 312), u32(audio.sampleRate), u16(0), u8(0)));
+      else aEntry = box('mp4a', head, full('esds', 0, 0, desc(3, [...u16(2), 0,
+        ...desc(4, [0x40, 0x15, 0, 0, 0, ...u32(0), ...u32(0), ...desc(5, Array.from(audio.asc))]), ...desc(6, [2])])));
+    }
+    const makeMoov = (vOff, aOff) => box('moov',
+      full('mvhd', 0, 0, u32(0), u32(0), u32(1000), u32(durMs), u32(0x10000), u16(0x0100), zeros(10), MATRIX, zeros(24), u32(audio ? 3 : 2)),
+      trak(1, true, Math.round(vDur / VTS * 1000), VTS, vDur, video.width, video.height,
+        stbl(avc1, vD, video.chunks.map(c => c.data.byteLength), vOff, vKeys)),
+      ...(audio ? [trak(2, false, Math.round(aDur / aTS * 1000), aTS, aDur, 0, 0,
+        stbl(aEntry, aD, audio.chunks.map(c => c.data.byteLength), aOff, null))] : []));
+    const ftyp = box('ftyp', str('isom'), u32(512), str('isom'), str('iso2'), str('avc1'), str('mp41'));
+    const vOff = new Array(video.chunks.length).fill(0), aOff = audio ? new Array(audio.chunks.length).fill(0) : [];
+    const moovSize = makeMoov(vOff, aOff).length;
+    let pos = ftyp.length + moovSize + 8;
+    for (const o of order){ (o.t === 'v' ? vOff : aOff)[o.i] = pos; pos += o.size; }
+    const moov = makeMoov(vOff, aOff);
+    const mdatHead = new Uint8Array(8);
+    new DataView(mdatHead.buffer).setUint32(0, pos - ftyp.length - moov.length); mdatHead.set(str('mdat'), 4);
+    const parts = [ftyp, moov, mdatHead];
+    for (const o of order) parts.push(o.t === 'v' ? video.chunks[o.i].data : audio.chunks[o.i].data);
+    return new Blob(parts, { type:'video/mp4' });
+  }
+  return { build };
+})();
+
+/* =====================================================================
+   19) المسجّل الأساسي: WebCodecs (H.264 + AAC/Opus) ← MP4 مضمون
+   ===================================================================== */
+const WC_REC = {
+  async create(bitrate){
+    if (!window.VideoEncoder || !window.VideoFrame) return null;
+    let vConf = null;
+    for (const codec of ['avc1.64002A', 'avc1.4D002A', 'avc1.42002A', 'avc1.640033', 'avc1.640028', 'avc1.4D0028']){
+      const c = { codec, width:W, height:H, bitrate, framerate:CONFIG.fps, avc:{ format:'avc' } };
+      try { if ((await VideoEncoder.isConfigSupported(c)).supported){ vConf = c; break; } } catch(e){}
+    }
+    if (!vConf) return null;
+    let aConf = null;
+    const track = AUDIO.recDest && AUDIO.recDest.stream.getAudioTracks()[0];
+    if (track && window.AudioEncoder && window.MediaStreamTrackProcessor){
+      for (const [codec, name] of [['mp4a.40.2', 'aac'], ['opus', 'opus']]){
+        const c = { codec, sampleRate:AUDIO.ctx.sampleRate, numberOfChannels:2, bitrate:160000 };
+        try { if ((await AudioEncoder.isConfigSupported(c)).supported){ aConf = { codec, name }; break; } } catch(e){}
+      }
+    }
+    const vChunks = [], aChunks = [];
+    let avcC = null, asc = null, preSkip = 312, aCh = 2, aRate = AUDIO.ctx.sampleRate, failed = false;
+    const vEnc = new VideoEncoder({
+      output:(chunk, meta) => {
+        if (!avcC && meta && meta.decoderConfig && meta.decoderConfig.description) avcC = new Uint8Array(meta.decoderConfig.description);
+        const data = new Uint8Array(chunk.byteLength); chunk.copyTo(data);
+        vChunks.push({ data, ts:chunk.timestamp, dur:chunk.duration, key:chunk.type === 'key' });
+      },
+      error:e => { failed = true; console.error(e); }
+    });
+    vEnc.configure(vConf);
+    let aEnc = null, reader = null, active = false;
+    if (aConf){
+      aEnc = new AudioEncoder({
+        output:(chunk, meta) => {
+          const dc = meta && meta.decoderConfig;
+          if (dc && dc.description){
+            const d = new Uint8Array(dc.description);
+            if (aConf.name === 'aac' && !asc) asc = d;
+            if (aConf.name === 'opus' && d.length >= 12) preSkip = d[10] | (d[11] << 8);
+          }
+          const data = new Uint8Array(chunk.byteLength); chunk.copyTo(data);
+          aChunks.push({ data, ts:chunk.timestamp, dur:chunk.duration });
+        },
+        error:e => console.error(e)
+      });
+    }
+    let t0 = 0, lastFrame = -1e9, frameNo = 0;
+    const gap = 1000 / CONFIG.fps - 1.5;
+    return {
+      label: 'MP4 (H.264' + (aConf ? ' + ' + aConf.name.toUpperCase() : '') + ')',
+      // نبدأ الصوت أولاً وننتظر أول مقطع صوتي، ثم نبدأ التقاط الصورة ← تزامن دقيق
+      async start(){
+        active = true;
+        let firstAudio = null;
+        const audioReady = new Promise(r => firstAudio = r);
+        if (aEnc){
+          reader = new MediaStreamTrackProcessor({ track, maxBufferSize:1000 }).readable.getReader();
+          let configured = false;
+          (async () => {
+            while (active){
+              let r; try { r = await reader.read(); } catch(e){ break; }
+              if (r.done) break;
+              const ad = r.value;
+              if (!configured){
+                aCh = ad.numberOfChannels; aRate = ad.sampleRate;
+                aEnc.configure({ codec:aConf.codec, sampleRate:aRate, numberOfChannels:aCh, bitrate:160000 });
+                configured = true; firstAudio();
+              }
+              if (active && aEnc.state === 'configured') aEnc.encode(ad);
+              ad.close();
+            }
+            firstAudio();
+          })();
+          await Promise.race([audioReady, sleep(3000)]);
+        }
+        t0 = performance.now();
+        CAPTURE = now => {
+          if (!active || now - lastFrame < gap || vEnc.encodeQueueSize > 6) return;
+          lastFrame = now;
+          const vf = new VideoFrame(cv, { timestamp:Math.max(0, Math.round((now - t0) * 1000)) });
+          vEnc.encode(vf, { keyFrame:frameNo % (CONFIG.fps * 2) === 0 });
+          vf.close(); frameNo++;
+        };
+      },
+      async stop(){
+        active = false; CAPTURE = null;
+        if (reader) try { await reader.cancel(); } catch(e){}
+        try { await vEnc.flush(); } catch(e){ failed = true; }
+        if (aEnc && aEnc.state === 'configured') try { await aEnc.flush(); } catch(e){}
+        try { vEnc.close(); } catch(e){}
+        try { aEnc && aEnc.close(); } catch(e){}
+        if (failed || !vChunks.length || !avcC) return null;
+        if (aConf && aConf.name === 'aac' && !asc){
+          const idx = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000].indexOf(aRate);
+          const v = (2 << 11) | ((idx < 0 ? 3 : idx) << 7) | (aCh << 3);
+          asc = new Uint8Array([v >> 8, v & 255]);
+        }
+        const audio = aConf && aChunks.length ? { chunks:aChunks, codec:aConf.name, sampleRate:aRate, channels:aCh, asc, preSkip } : null;
+        return { blob:MP4.build({ chunks:vChunks, avcC, width:W, height:H }, audio), ext:'mp4', type:'video/mp4' };
+      }
+    };
+  }
+};
+
+/* =====================================================================
+   20) المسجّل الاحتياطي: MediaRecorder (WebM) — للمتصفحات بدون WebCodecs
+   ===================================================================== */
+const MR_REC = {
+  create(bitrate){
+    if (!cv.captureStream || !window.MediaRecorder) return null;
+    const list = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+    const mime = list.find(m => { try { return MediaRecorder.isTypeSupported(m); } catch(e){ return false; } }) || '';
+    const stream = cv.captureStream(CONFIG.fps);
+    if (AUDIO.recDest) AUDIO.recDest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
+    const opts = { videoBitsPerSecond:bitrate, audioBitsPerSecond:192000 };
+    if (mime) opts.mimeType = mime;
+    let rec; try { rec = new MediaRecorder(stream, opts); } catch(e){ rec = new MediaRecorder(stream); }
+    const chunks = [];
+    rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    const stopped = new Promise(r => rec.onstop = r);
+    return {
+      label:'WebM (fallback)',
+      async start(){ rec.start(250); },
+      async stop(){
+        rec.stop(); await stopped;
+        stream.getVideoTracks().forEach(t => t.stop());
+        const type = rec.mimeType || mime || 'video/webm';
+        return { blob:new Blob(chunks, { type }), ext:type.includes('mp4') ? 'mp4' : 'webm', type };
+      }
+    };
+  }
+};
+
+/* =====================================================================
+   21) التصدير
+   ===================================================================== */
+async function exportVideo(all){
+  if (busy) return;
+  busy = true;
+  AUDIO.init();
+  try { await AUDIO.ctx.resume(); } catch(e){}
+  const bitrate = all ? CONFIG.bitrateAll : CONFIG.bitrate;
+  const rec = (await WC_REC.create(bitrate)) || MR_REC.create(bitrate);
+  if (!rec){ busy = false; alert('This browser cannot export video. Please use Chrome.'); return; }
+
+  showPanel(false);
+  const startLevel = level;
+  resetScene(); setHeader(all ? 0 : level);
+  if (mode === 'cups') buildCups(CUP_LEVELS[all ? 0 : level].cups);
+  const t0 = performance.now();
+  $('rec').classList.add('on');
+  const timer = setInterval(() => {
+    const s = Math.floor((performance.now() - t0) / 1000);
+    $('recT').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  }, 250);
+
+  await rec.start();
+  if (all) await playAll(); else await playLevel(level);
+  $('rec').classList.remove('on'); clearInterval(timer);
+  toast(TEXT.building);
+  const out = await rec.stop();
+  busy = false;
+  level = startLevel;
+  if (!out){ showPanel(true); alert('Export failed — please try again.'); return; }
+
+  const modeName = mode === 'cups' ? 'CupShuffle' : 'OrbChaos';
+  const name = `${CONFIG.filePrefix}_${modeName}_${all ? 'All10Levels' : 'Level' + (level + 1)}.${out.ext}`;
+  lastVideo = { blob:out.blob, name, type:out.type };
+  downloadVideo();
+  toast(TEXT.saved);
+  $('info').textContent = `Last export: ${name} • ${rec.label} • ${(out.blob.size / 1048576).toFixed(1)} MB`;
+  $('afterRow').style.display = '';
+  $('shareBtn').style.display = canShareFile() ? '' : 'none';
+  idleScene(); showPanel(true);
+}
+function downloadVideo(){
+  if (!lastVideo) return;
+  const url = URL.createObjectURL(lastVideo.blob), a = document.createElement('a');
+  a.href = url; a.download = lastVideo.name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 120000);
+}
+function canShareFile(){
+  if (!lastVideo || !navigator.canShare) return false;
+  try { return navigator.canShare({ files:[new File([lastVideo.blob], lastVideo.name, { type:lastVideo.type })] }); } catch(e){ return false; }
+}
+async function shareVideo(){
+  try { await navigator.share({ files:[new File([lastVideo.blob], lastVideo.name, { type:lastVideo.type })] }); } catch(e){}
+}
+
+/* =====================================================================
+   22) لوحة التحكم
+   ===================================================================== */
+function toast(msg){
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2200);
+}
+function showPanel(on){
+  $('panel').classList.toggle('hidden', !on);
+  $('show').style.display = 'none';
+}
+function renderUI(){
+  document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === mode));
+  document.querySelectorAll('#themeSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === themeKey));
+  const grid = $('lvGrid'); grid.innerHTML = '';
+  for (let i = 0; i < 10; i++){
+    const b = document.createElement('button');
+    b.className = 'lv' + (i === level ? ' on' : ''); b.textContent = i + 1;
+    b.onclick = () => { if (busy) return; level = i; renderUI(); idleScene(); };
+    grid.appendChild(b);
+  }
+}
+document.querySelectorAll('#modeSeg button').forEach(b => b.onclick = () => {
+  if (busy) return; mode = b.dataset.v; renderUI(); idleScene();
+});
+document.querySelectorAll('#themeSeg button').forEach(b => b.onclick = () => {
+  if (busy) return; applyTheme(b.dataset.v); renderUI();
+});
+$('hookBtn').onclick = () => {
+  hookIdx[mode][level] = (hookIdx[mode][level] + 1) % hooksFor().length;
+  S.hook = currentHook(); AUDIO.init(); AUDIO.pop();
+};
+$('previewBtn').onclick = async () => {
+  if (busy) return; busy = true; AUDIO.init();
+  showPanel(false);
+  await playLevel(level);
+  busy = false; idleScene(); showPanel(true);
+};
+$('exportBtn').onclick = () => exportVideo(false);
+$('exportAllBtn').onclick = () => exportVideo(true);
+$('dlBtn').onclick = downloadVideo;
+$('shareBtn').onclick = shareVideo;
+$('collapse').onclick = () => { $('panel').classList.add('hidden'); $('show').style.display = 'block'; };
+$('show').onclick = () => showPanel(true);
+
+/* =====================================================================
+   23) ملاءمة الشاشة + التشغيل
+   ===================================================================== */
+function resize(){
+  const s = Math.min(window.innerWidth / W, window.innerHeight / H);
+  const r = document.documentElement.style;
+  r.setProperty('--cw', W * s + 'px'); r.setProperty('--ch', H * s + 'px'); r.setProperty('--u', (W * s / 100) + 'px');
+}
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', () => setTimeout(resize, 200));
+resize();
+applyTheme('cyan');
+renderUI();
+idleScene();
+$('info').textContent = 'Tip: keep this tab open while exporting.';
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
