@@ -1160,6 +1160,31 @@ const MP4 = (() => {
 /* =====================================================================
    19) المسجّل الأساسي: WebCodecs (H.264 + AAC/Opus) ← MP4 مضمون
    ===================================================================== */
+// كود الـ AudioWorklet: يجمع 2048 عينة (قناتين) ويرسلها للصفحة دفعة واحدة
+const TAP_CODE = `
+class RecTap extends AudioWorkletProcessor {
+  constructor(){ super(); this.size = 2048; this.l = new Float32Array(this.size); this.r = new Float32Array(this.size); this.i = 0; }
+  process(inputs){
+    const inp = inputs[0];
+    const L = inp && inp[0], R = inp && (inp[1] || inp[0]);
+    const n = L ? L.length : 128;
+    for (let k = 0; k < n; k++){
+      this.l[this.i] = L ? L[k] : 0; this.r[this.i] = R ? R[k] : 0; this.i++;
+      if (this.i === this.size){
+        const buf = new Float32Array(this.size * 2); buf.set(this.l, 0); buf.set(this.r, this.size);
+        this.port.postMessage({ n:this.size, buf }, [buf.buffer]); this.i = 0;
+      }
+    }
+    return true;
+  }
+}
+registerProcessor('rec-tap', RecTap);`;
+let tapModule = null;
+function loadTapModule(){
+  if (!tapModule) tapModule = AUDIO.ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([TAP_CODE], { type:'application/javascript' })));
+  return tapModule;
+}
+
 const WC_REC = {
   async create(bitrate, src = cv, VW = W, VH = H, fps = CONFIG.fps){
     if (!window.VideoEncoder || !window.VideoFrame) return null;
@@ -1171,7 +1196,9 @@ const WC_REC = {
     if (!vConf) return null;
     let aConf = null;
     const track = AUDIO.recDest && AUDIO.recDest.stream.getAudioTracks()[0];
-    if (track && window.AudioEncoder && window.MediaStreamTrackProcessor){
+    // الطريقة المفضلة لالتقاط الصوت: AudioWorklet (يلتقط كل عينة بدون فقدان حتى لو الهاتف مشغول)
+    const canTap = !!(AUDIO.ctx.audioWorklet && window.AudioWorkletNode && window.AudioData);
+    if (window.AudioEncoder && (canTap || (track && window.MediaStreamTrackProcessor))){
       for (const [codec, name] of [['mp4a.40.2', 'aac'], ['opus', 'opus']]){
         const c = { codec, sampleRate:AUDIO.ctx.sampleRate, numberOfChannels:2, bitrate:160000 };
         try { if ((await AudioEncoder.isConfigSupported(c)).supported){ aConf = { codec, name }; break; } } catch(e){}
@@ -1196,7 +1223,7 @@ const WC_REC = {
       error:e => { failed = true; console.error(e); }
     });
     vEnc.configure(vConf);
-    let aEnc = null, reader = null, active = false;
+    let aEnc = null, reader = null, active = false, tapNode = null, tapSink = null;
     if (aConf){
       aEnc = new AudioEncoder({
         output:(chunk, meta) => {
@@ -1220,7 +1247,28 @@ const WC_REC = {
         active = true;
         let firstAudio = null;
         const audioReady = new Promise(r => firstAudio = r);
-        if (aEnc){
+        let tapOk = false;
+        if (aEnc && canTap){ try { await loadTapModule(); tapOk = true; } catch(e){ console.warn('worklet failed, using fallback', e); } }
+        if (aEnc && tapOk){
+          // 🎧 نقطة التقاط داخل محرك الصوت: كل عينة تُرسل بالترتيب ← لا ينزاح الصوت مع الوقت
+          aRate = AUDIO.ctx.sampleRate; aCh = 2;
+          aEnc.configure({ codec:aConf.codec, sampleRate:aRate, numberOfChannels:2, bitrate:160000 });
+          tapNode = new AudioWorkletNode(AUDIO.ctx, 'rec-tap', { numberOfInputs:1, numberOfOutputs:1,
+            outputChannelCount:[2], channelCount:2, channelCountMode:'explicit' });
+          tapSink = AUDIO.ctx.createGain(); tapSink.gain.value = 0;
+          AUDIO.master.connect(tapNode); tapNode.connect(tapSink); tapSink.connect(AUDIO.ctx.destination);
+          let samples = 0;
+          tapNode.port.onmessage = e => {
+            if (!active || aEnc.state !== 'configured') return;
+            const { n, buf } = e.data;
+            const ad = new AudioData({ format:'f32-planar', sampleRate:aRate, numberOfFrames:n, numberOfChannels:2,
+              timestamp:Math.round(samples * 1e6 / aRate), data:buf });
+            samples += n;
+            aEnc.encode(ad); ad.close();
+            firstAudio();
+          };
+          await Promise.race([audioReady, sleep(3000)]);
+        } else if (aEnc && track && window.MediaStreamTrackProcessor){
           reader = new MediaStreamTrackProcessor({ track, maxBufferSize:1000 }).readable.getReader();
           let configured = false;
           (async () => {
@@ -1252,6 +1300,7 @@ const WC_REC = {
       async stop(){
         active = false; CAPTURE = null;
         if (reader) try { await reader.cancel(); } catch(e){}
+        if (tapNode){ try { tapNode.port.onmessage = null; AUDIO.master.disconnect(tapNode); tapNode.disconnect(); tapSink.disconnect(); } catch(e){} }
         try { await vEnc.flush(); } catch(e){ failed = true; }
         if (aEnc && aEnc.state === 'configured') try { await aEnc.flush(); } catch(e){}
         try { vEnc.close(); } catch(e){}
