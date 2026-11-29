@@ -156,7 +156,7 @@ const CONFIG = {
   // 🖥️ الفيديو الطويل العريض (يوتيوب العادي)
   longW: 1920, longH: 1080,   // 16:9
   longFps: 30,                // 30 إطار يكفي للفيديو الطويل ويخفف الحجم
-  longBitrate: 6000000        // حوالي 200MB لـ 4.5 دقيقة
+  longBitrate: 4500000        // حوالي 150MB لـ 4.5 دقيقة (جودة ممتازة ليوتيوب)
 };
 
 /* =====================================================================
@@ -265,7 +265,7 @@ const AUDIO = (() => {
     if (!AC) return;
     if (A.ctx){ if (A.ctx.state === 'suspended') A.ctx.resume(); return; }
     const ctx = A.ctx = new AC();
-    A.master = ctx.createGain(); A.master.gain.value = 0.95;
+    A.master = ctx.createGain(); A.master.gain.value = 0.8;
     A.speaker = ctx.createGain(); A.speaker.gain.value = 1;
     A.master.connect(A.speaker); A.speaker.connect(ctx.destination);
     if (ctx.createMediaStreamDestination){ A.recDest = ctx.createMediaStreamDestination(); A.master.connect(A.recDest); }
@@ -1114,7 +1114,8 @@ const MP4 = (() => {
           box('dinf', full('dref', 0, 0, u32(1), full('url ', 0, 1))),
           stblBox)));
   }
-  function build(video, audio){
+  // order: ترتيب وصول المقاطع [{t:'v'|'a', i}] — data: أجزاء Blob محفوظة أثناء التسجيل
+  function build(video, audio, order, dataParts){
     const VTS = 90000, v0 = video.chunks[0].ts;
     const vT = video.chunks.map(c => Math.round((c.ts - v0) * VTS / 1e6));
     const vD = vT.map((t, i) => i < vT.length - 1 ? Math.max(1, vT[i + 1] - t) : Math.max(1, Math.round((video.chunks[i].dur || 16667) * VTS / 1e6)));
@@ -1127,9 +1128,7 @@ const MP4 = (() => {
       aDur = aD.reduce((a, b) => a + b, 0);
     } else audio = null;
     const durMs = Math.round(Math.max(vDur / VTS, audio ? aDur / aTS : 0) * 1000);
-    const order = video.chunks.map((c, i) => ({ t:'v', i, time:c.ts - v0, size:c.data.byteLength }));
-    if (audio){ const a0 = audio.chunks[0].ts; audio.chunks.forEach((c, i) => order.push({ t:'a', i, time:c.ts - a0, size:c.data.byteLength })); }
-    order.sort((a, b) => a.time - b.time);
+    if (!audio) order = order.filter(o => o.t === 'v');
     const avc1 = box('avc1', zeros(6), u16(1), zeros(16), u16(video.width), u16(video.height),
       u32(0x00480000), u32(0x00480000), u32(0), u16(1), zeros(32), u16(0x0018), u16(0xffff), box('avcC', video.avcC));
     let aEntry = null;
@@ -1142,20 +1141,18 @@ const MP4 = (() => {
     const makeMoov = (vOff, aOff) => box('moov',
       full('mvhd', 0, 0, u32(0), u32(0), u32(1000), u32(durMs), u32(0x10000), u16(0x0100), zeros(10), MATRIX, zeros(24), u32(audio ? 3 : 2)),
       trak(1, true, Math.round(vDur / VTS * 1000), VTS, vDur, video.width, video.height,
-        stbl(avc1, vD, video.chunks.map(c => c.data.byteLength), vOff, vKeys)),
+        stbl(avc1, vD, video.chunks.map(c => c.size), vOff, vKeys)),
       ...(audio ? [trak(2, false, Math.round(aDur / aTS * 1000), aTS, aDur, 0, 0,
-        stbl(aEntry, aD, audio.chunks.map(c => c.data.byteLength), aOff, null))] : []));
+        stbl(aEntry, aD, audio.chunks.map(c => c.size), aOff, null))] : []));
     const ftyp = box('ftyp', str('isom'), u32(512), str('isom'), str('iso2'), str('avc1'), str('mp41'));
     const vOff = new Array(video.chunks.length).fill(0), aOff = audio ? new Array(audio.chunks.length).fill(0) : [];
     const moovSize = makeMoov(vOff, aOff).length;
     let pos = ftyp.length + moovSize + 8;
-    for (const o of order){ (o.t === 'v' ? vOff : aOff)[o.i] = pos; pos += o.size; }
+    for (const o of order){ const c = (o.t === 'v' ? video : audio).chunks[o.i]; (o.t === 'v' ? vOff : aOff)[o.i] = pos; pos += c.size; }
     const moov = makeMoov(vOff, aOff);
     const mdatHead = new Uint8Array(8);
     new DataView(mdatHead.buffer).setUint32(0, pos - ftyp.length - moov.length); mdatHead.set(str('mdat'), 4);
-    const parts = [ftyp, moov, mdatHead];
-    for (const o of order) parts.push(o.t === 'v' ? video.chunks[o.i].data : audio.chunks[o.i].data);
-    return new Blob(parts, { type:'video/mp4' });
+    return new Blob([ftyp, moov, mdatHead, ...dataParts], { type:'video/mp4' });
   }
   return { build };
 })();
@@ -1181,12 +1178,20 @@ const WC_REC = {
       }
     }
     const vChunks = [], aChunks = [];
+    // 💾 حفظ تدريجي: كل ~3MB تتحول إلى Blob (المتصفح ينقلها للتخزين) ← ذاكرة الهاتف لا تمتلئ
+    const order = [], dataParts = []; let batch = [], batchBytes = 0;
+    const flushBatch = () => { if (batch.length){ dataParts.push(new Blob(batch)); batch = []; batchBytes = 0; } };
+    const store = (t, list, meta, chunk) => {
+      const data = new Uint8Array(chunk.byteLength); chunk.copyTo(data);
+      meta.size = data.byteLength; order.push({ t, i:list.length }); list.push(meta);
+      batch.push(data); batchBytes += data.byteLength;
+      if (batchBytes > 3e6) flushBatch();
+    };
     let avcC = null, asc = null, preSkip = 312, aCh = 2, aRate = AUDIO.ctx.sampleRate, failed = false;
     const vEnc = new VideoEncoder({
       output:(chunk, meta) => {
         if (!avcC && meta && meta.decoderConfig && meta.decoderConfig.description) avcC = new Uint8Array(meta.decoderConfig.description);
-        const data = new Uint8Array(chunk.byteLength); chunk.copyTo(data);
-        vChunks.push({ data, ts:chunk.timestamp, dur:chunk.duration, key:chunk.type === 'key' });
+        store('v', vChunks, { ts:chunk.timestamp, dur:chunk.duration, key:chunk.type === 'key' }, chunk);
       },
       error:e => { failed = true; console.error(e); }
     });
@@ -1201,8 +1206,7 @@ const WC_REC = {
             if (aConf.name === 'aac' && !asc) asc = d;
             if (aConf.name === 'opus' && d.length >= 12) preSkip = d[10] | (d[11] << 8);
           }
-          const data = new Uint8Array(chunk.byteLength); chunk.copyTo(data);
-          aChunks.push({ data, ts:chunk.timestamp, dur:chunk.duration });
+          store('a', aChunks, { ts:chunk.timestamp, dur:chunk.duration }, chunk);
         },
         error:e => console.error(e)
       });
@@ -1259,7 +1263,8 @@ const WC_REC = {
           asc = new Uint8Array([v >> 8, v & 255]);
         }
         const audio = aConf && aChunks.length ? { chunks:aChunks, codec:aConf.name, sampleRate:aRate, channels:aCh, asc, preSkip } : null;
-        return { blob:MP4.build({ chunks:vChunks, avcC, width:VW, height:VH }, audio), ext:'mp4', type:'video/mp4' };
+        flushBatch();
+        return { blob:MP4.build({ chunks:vChunks, avcC, width:VW, height:VH }, audio, order, dataParts), ext:'mp4', type:'video/mp4' };
       }
     };
   }
@@ -1315,6 +1320,9 @@ async function exportVideo(kind){
   }
   if (!rec){ busy = false; alert('This browser cannot export video. Please use Chrome.'); return; }
 
+  // 🔆 إبقاء الشاشة مضاءة طوال التصدير (إطفاء الشاشة يوقف التسجيل)
+  let wake = null;
+  try { if (navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch(e){}
   showPanel(false);
   const startLevel = level, startMode = mode;
   resetScene();
@@ -1338,6 +1346,7 @@ async function exportVideo(kind){
   $('rec').classList.remove('on'); clearInterval(timer);
   toast(TEXT.building);
   const out = await rec.stop();
+  try { wake && wake.release(); } catch(e){}
   LAND.on = false; if (LAND.cv) LAND.cv.style.display = 'none';
   S.card = ''; fadeTo('card', 0); S.fade.card.v = 0;
   busy = false;
@@ -1429,7 +1438,7 @@ resize();
 applyTheme('cyan');
 renderUI();
 idleScene();
-$('info').textContent = 'Tip: keep this tab open while exporting.';
+$('info').textContent = 'Tip: keep this page open and the phone charging while exporting.';
 requestAnimationFrame(frame);
 </script>
 </body>
