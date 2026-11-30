@@ -22,6 +22,14 @@
 <meta name="theme-color" content="#06080F">
 <meta name="robots" content="noindex">
 <title>The 1% Riddle — Shorts Studio</title>
+<!-- 📲 تطبيق على الشاشة الرئيسية -->
+<link rel="manifest" href="studio.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-180.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="1% Studio">
 <style>
 :root{ --cw:405px; --ch:720px; --u:4.05px; --acc:#00F5D4; --acc2:#38BDF8; }
 *{box-sizing:border-box;margin:0;padding:0}
@@ -71,6 +79,8 @@ body{display:flex;align-items:center;justify-content:center}
 .info{font-size:calc(var(--u)*2.7);opacity:.6;text-align:center;line-height:1.4}
 .btn:active,.seg button:active,.lv:active,.mini:active{transform:scale(.96)}
 .btn:disabled{opacity:.4;pointer-events:none}
+.btn.install{flex:none;background:linear-gradient(90deg,#22E58B,#00F5D4);border:none;color:#06080F;
+  font-size:calc(var(--u)*3.6);direction:rtl;font-family:system-ui,'Segoe UI',Tahoma,sans-serif}
 
 #land{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);width:100%;height:auto;display:none;
   border:2px solid var(--acc);border-radius:6px;box-shadow:0 0 30px rgba(0,0,0,.8)}
@@ -89,7 +99,7 @@ body{display:flex;align-items:center;justify-content:center}
   position:absolute;left:50%;top:calc(var(--u)*14);transform:translate(-50%,-10px);
   background:var(--acc);color:#06080F;font-weight:900;font-size:calc(var(--u)*3.8);
   padding:calc(var(--u)*2.2) calc(var(--u)*5);border-radius:99px;opacity:0;transition:all .3s;
-  pointer-events:none !important;white-space:nowrap;z-index:20;
+  pointer-events:none !important;white-space:normal;max-width:90%;text-align:center;z-index:20;
 }
 #toast.show{opacity:1;transform:translate(-50%,0)}
 </style>
@@ -100,6 +110,7 @@ body{display:flex;align-items:center;justify-content:center}
   <div id="ui">
     <button id="show">☰ STUDIO</button>
     <div id="panel">
+      <button class="btn install" id="installBtn">📲 ثبّت التطبيق على الشاشة الرئيسية</button>
       <div class="head">
         <div class="title">🎬 1% RIDDLE STUDIO</div>
         <button class="mini" id="collapse">▾ HIDE</button>
@@ -1443,7 +1454,7 @@ async function shareVideo(){
    22) لوحة التحكم
    ===================================================================== */
 function toast(msg){
-  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  const t = $('toast'); t.textContent = msg; t.dir = /[\u0600-\u06FF]/.test(msg) ? 'rtl' : 'ltr'; t.classList.add('show');
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2200);
 }
 function showPanel(on){
@@ -1484,6 +1495,31 @@ $('dlBtn').onclick = downloadVideo;
 $('shareBtn').onclick = shareVideo;
 $('collapse').onclick = () => { $('panel').classList.add('hidden'); $('show').style.display = 'block'; };
 $('show').onclick = () => showPanel(true);
+
+/* =====================================================================
+   22b) 📲 التثبيت كتطبيق على الشاشة الرئيسية (PWA)
+   ===================================================================== */
+let installPrompt = null;
+const isInstalled = () => matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches
+                          || navigator.standalone === true;
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')){
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; });
+window.addEventListener('appinstalled', () => { $('installBtn').style.display = 'none'; toast('✅ تم التثبيت'); });
+if (isInstalled()) $('installBtn').style.display = 'none';
+$('installBtn').onclick = async () => {
+  if (installPrompt){
+    installPrompt.prompt();
+    const r = await installPrompt.userChoice;
+    installPrompt = null;
+    if (r.outcome === 'accepted') $('installBtn').style.display = 'none';
+  } else if (/iPhone|iPad/.test(navigator.userAgent)){
+    toast('من زر المشاركة ⬆️ اختار «إضافة إلى الشاشة الرئيسية»');
+  } else {
+    toast('من قائمة كروم ⋮ اختار «إضافة إلى الشاشة الرئيسية»');
+  }
+};
 
 /* =====================================================================
    23) ملاءمة الشاشة + التشغيل
