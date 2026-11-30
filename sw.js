@@ -1,6 +1,6 @@
 // Service Worker لتطبيق 1% Riddle Studio
 // الشبكة أولاً (لتصلك آخر نسخة دائماً)، والنسخة المحفوظة عند انقطاع الإنترنت
-const CACHE = 'riddle-studio-v1';
+const CACHE = 'riddle-studio-v2';
 const FILES = ['./studio.html', './studio.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
