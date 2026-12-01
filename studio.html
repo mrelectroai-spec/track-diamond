@@ -90,6 +90,14 @@ body{display:flex;align-items:center;justify-content:center}
 }
 #rec.on{display:block;animation:blink 1s infinite}
 @keyframes blink{50%{opacity:.55}}
+#batchCount input{width:22%;font-family:inherit;font-weight:900;font-size:calc(var(--u)*3.2);text-align:center;
+  background:rgba(255,255,255,.05);border:1.5px solid rgba(255,255,255,.18);border-radius:calc(var(--u)*2.4);color:#F5FAFF}
+#batchCount input.on{border-color:var(--acc);color:var(--acc)}
+#prog{position:absolute;left:calc(var(--u)*3);right:calc(var(--u)*3);bottom:calc(var(--u)*3);display:none;
+  background:rgba(6,8,15,.85);border:1.5px solid var(--acc);border-radius:calc(var(--u)*3);padding:calc(var(--u)*2.2)}
+#progT{font-weight:900;font-size:calc(var(--u)*3.2);color:#fff;margin-bottom:calc(var(--u)*1.6);text-align:center}
+#progBar{height:calc(var(--u)*2.2);border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden}
+#progBar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--acc),var(--acc2));transition:width .4s}
 #batchMix.on{border-color:var(--acc);color:var(--acc)}
 #stopBtn{
   position:absolute;top:calc(var(--u)*3);left:calc(var(--u)*3);display:none;font-family:inherit;
@@ -124,16 +132,19 @@ body{display:flex;align-items:center;justify-content:center}
       <div class="body" style="display:flex;flex-direction:column;gap:calc(var(--u)*2.2)">
         <div class="lbl">GAME</div>
         <div class="seg" id="modeSeg">
-          <button data-v="cups">Cup Shuffle 💎</button>
-          <button data-v="orbs">Orb Chaos 🔮</button>
+          <button data-v="cups">Cups 💎</button>
+          <button data-v="orbs">Orbs 🔮</button>
+          <button data-v="grid">Grid 🧩</button>
+          <button data-v="odd">Odd 👁️</button>
         </div>
         <div class="lbl">LEVEL</div>
         <div class="grid" id="lvGrid"></div>
         <div class="lbl">THEME</div>
         <div class="seg" id="themeSeg">
-          <button data-v="cyan">Cyber Cyan</button>
-          <button data-v="gold">Royal Gold</button>
+          <button data-v="cyan">Cyan</button>
+          <button data-v="gold">Gold</button>
           <button data-v="crimson">Crimson</button>
+          <button data-v="emerald">Emerald</button>
         </div>
         <div class="row">
           <button class="btn" id="previewBtn">▶ PREVIEW RUN</button>
@@ -141,7 +152,7 @@ body{display:flex;align-items:center;justify-content:center}
         </div>
         <button class="btn main" id="exportBtn">📥 EXPORT THIS LEVEL</button>
         <button class="btn all" id="exportAllBtn">🎬 EXPORT ALL 10 LEVELS (ONE VIDEO)</button>
-        <button class="btn gold" id="exportLongBtn">🖥️ LONG VIDEO 16:9 — 20 LEVELS (~4.5 MIN)</button>
+        <button class="btn gold" id="exportLongBtn">🖥️ LONG 16:9 — 20 ROUNDS, 4 GAMES (~4.5 MIN)</button>
         <div class="lbl">📦 BATCH — ONE TAP, EACH VIDEO DOWNLOADS ON ITS OWN</div>
         <div class="seg" id="batchType">
           <button data-v="shorts">⚡ SHORTS</button>
@@ -151,8 +162,10 @@ body{display:flex;align-items:center;justify-content:center}
           <button data-v="5">5</button>
           <button data-v="10">10</button>
           <button data-v="20">20</button>
+          <button data-v="50">50</button>
+          <input id="batchCustom" type="number" min="1" max="100" placeholder="#" inputmode="numeric">
         </div>
-        <button class="btn" id="batchMix">🔀 MIX GAMES + THEMES: ON</button>
+        <button class="btn" id="batchMix">🔀 MIX ALL GAMES + THEMES: ON</button>
         <button class="btn all" id="batchBtn">📦 START BATCH</button>
         <div class="row" id="afterRow" style="display:none">
           <button class="btn gold" id="dlBtn">⬇ DOWNLOAD AGAIN</button>
@@ -163,6 +176,7 @@ body{display:flex;align-items:center;justify-content:center}
     </div>
     <div id="rec">● REC <span id="recT">0:00</span></div>
     <button id="stopBtn">⏹ STOP AFTER THIS VIDEO</button>
+    <div id="prog"><div id="progT">Rendering video 1 of 10...</div><div id="progBar"><i></i></div></div>
     <div id="toast"></div>
   </div>
 </div>
@@ -181,7 +195,7 @@ const CONFIG = {
   countdownMs: 3000,          // العد التنازلي: 3 ثوانٍ بالضبط
   endHoldMs: 1500,            // مدة بقاء الكشف قبل نهاية التسجيل
   cupShowMs: 900,             // مدة إظهار الجوهرة (الحركة تبدأ قبل 1.2 ثانية)
-  orbIntroMs: 1500,           // مدة إظهار الكرة المستهدفة
+  orbIntroMs: 1200,           // مدة إظهار الكرة المستهدفة
   levelCardMs: 750,           // بطاقة "LEVEL 2" بين المستويات في فيديو العشرة
   // 🖥️ الفيديو الطويل العريض (يوتيوب العادي)
   longW: 1920, longH: 1080,   // 16:9
@@ -202,12 +216,23 @@ const TEXT = {
   cupQ2: 'COMMENT 1-{n}! 👇',
   orbQ1: 'WHICH ORB WAS IT?',
   orbQ2: 'COMMENT THE NUMBER! 👇',
-  reveal: 'IT WAS #{n}! 🎉',
+  reveal: 'IT WAS {n}! 🎉',
   revealSub: 'DID YOU GET IT? 🤔',
   finalTitle: 'HOW MANY DID YOU GET?',
+  // لعبة الشبكة 🧩
+  gridShow: 'MEMORIZE THE LIT TILES 🧩',
+  gridQ1: 'WHICH TILES LIT UP?',
+  gridQ2: 'COMMENT THE {k} NUMBERS! 👇',
+  // لعبة الشكل الغريب 👁️
+  oddShow: 'FIND THE GLITCH 👁️',
+  oddQ1: 'WHERE IS THE GLITCH?',
+  oddQ2: 'COMMENT THE SPOT (LIKE B4)! 👇',
+  // مؤشر المرحلة في الفيديو العريض
+  stMemorize: 'MEMORIZE 👀', stTrack: 'TRACK IT 🎯', stAnswer: 'ANSWER NOW ⏱️', stReveal: 'REVEAL 🎉', stSearch: 'SEARCH 🔍',
+  longScore: 'COMMENT YOUR SCORE!',
   finalSub: 'COMMENT YOUR SCORE /10 👇',
   // نصوص الفيديو الطويل العريض
-  longIntro: '20 LEVELS', longIntroSub: 'HOW FAR CAN YOU GO? 🧠',
+  longIntro: '20 ROUNDS', longIntroSub: 'HOW FAR CAN YOU GO? 🧠',
   longOrbCard: 'ORB CHAOS 🔮', longOrbSub: 'LEVELS 11 – 20',
   longFinalSub: 'COMMENT YOUR SCORE /20 👇',
   longBrand: 'THE 1% RIDDLE',
@@ -246,6 +271,42 @@ const HOOKS_ORBS = [
   ["FINAL BOSS: 25 ORBS 💀", "0.1% BEAT LEVEL 10 🏆", "WIN THIS AND YOU'RE A LEGEND 👑"]
 ];
 
+// هوكات لعبة الشبكة ولعبة الشكل الغريب (قائمة لكل لعبة)
+const HOOKS_GRID = ["ONLY 1% REMEMBER ALL TILES 🧩", "YOUR MEMORY VS THE GRID 🧠", "WATCH IT SPIN. STILL KNOW? 🔄",
+  "PHOTOGRAPHIC MEMORY TEST 📸", "98% FORGET AFTER THE SPIN 😵", "MEMORIZE IN 1.5 SECONDS ⚡"];
+const HOOKS_ODD = ["ONE OF THESE IS WRONG 👁️", "SPOT THE GLITCH IN 5 SECONDS 🔍", "ONLY EAGLE EYES SEE IT 🦅",
+  "99% CAN'T FIND IT 😈", "SOMETHING IS OFF… FIND IT 👀", "DON'T TRUST YOUR EYES 🤯"];
+
+// 🏦 بنك هوكات عام (64) — يُستخدم في التصدير بالدفعة بترتيب عشوائي بدون تكرار متتالٍ
+const HOOK_BANK = [
+  "99% BLINK AND LOSE 👁️", "ONLY GAMERS PASS THIS 🎮", "PROVE YOUR EYES ARE FAST ⚡", "TOP 1% FOCUS TEST 🧠",
+  "DON'T TRUST YOUR EYES 😈", "IMPOSSIBLE FOR 98% OF PEOPLE 🔥", "CAN YOU TRACK IT AT 2X SPEED? 🚀", "ONLY 1% GET THIS RIGHT 🏆",
+  "YOUR BRAIN WILL LIE TO YOU 🤯", "STOP SCROLLING. FOCUS 🎯", "THIS BROKE MY BRAIN 💀", "EAGLE EYES ONLY 🦅",
+  "90% FAIL IN 3 SECONDS ⏱️", "ARE YOU IN THE TOP 1%? 👑", "NOBODY GETS THIS FIRST TRY 😳", "PILOT-LEVEL FOCUS TEST ✈️",
+  "SNIPER FOCUS REQUIRED 🎯", "BLINK = GAME OVER 😵", "YOUR EYES VS MY GAME 👀", "GENIUS LEVEL FOCUS 🧠",
+  "TAG A FRIEND WHO'D FAIL 😂", "ONLY 2% STILL HAVE IT 👁️", "HARDER THAN IT LOOKS 😈", "I BET YOU CAN'T 🤞",
+  "FOCUS LIKE A PRO GAMER 🎮", "IQ 140+ ONLY 🧠", "TRUST YOUR FIRST GUESS ⚡", "WATCH CLOSELY… 👀",
+  "YOU HAD ONE JOB 😅", "SPEED-RUN YOUR BRAIN 🏃", "LEGENDS DON'T BLINK 👑", "CAN YOUR EYES KEEP UP? 🚀",
+  "ATTENTION SPAN TEST ⏳", "99% LOSE IT HALFWAY 😵", "FASTER THAN YOUR BRAIN ⚡", "PROVE YOU'RE NOT AVERAGE 💪",
+  "NEW LEVEL UNLOCKED 🔓", "MOST PEOPLE GUESS WRONG ❌", "FOLLOW IT IF YOU CAN 😏", "THE 1% WILL GET THIS 🏆",
+  "BRAIN SPEED CHECK 🧪", "LOOK AWAY AND YOU LOSE 👁️", "NO REPLAYS. NO CHEATING 🚫", "ELITE FOCUS CHALLENGE 🔥",
+  "TRAIN YOUR BRAIN IN 10S 🧠", "HOW SHARP ARE YOU? 🔪", "THIS ONE IS EVIL 😈", "EVEN PROS FAIL THIS 💀",
+  "WAIT FOR IT… 👀", "COMMENT BEFORE THE REVEAL ⏱️", "ONLY REAL GAMERS SEE IT 🎮", "TOP 0.1% REFLEXES ⚡",
+  "YOUR FOCUS IS BEING TESTED 🎯", "DON'T LOOK AT THE COMMENTS 🙈", "EASY? THINK AGAIN 😏", "MIND = BLOWN 🤯",
+  "CAN YOU BEAT MY SCORE? 🏆", "100% FOCUS REQUIRED 🎯", "SHARPEST EYES WIN 👁️", "THIS IS NOT A TRICK… OR IS IT? 😈",
+  "LEVEL UP YOUR BRAIN 🧠", "ONLY 1 IN 100 GET IT 💯", "ARE YOUR EYES THIS FAST? ⚡", "THE ULTIMATE FOCUS TEST 🔥"
+];
+// سحب هوكات بدون تكرار حتى ينفد البنك، وبدون تكرار متتالٍ بين دورتين
+const HOOK_BAG = { bag:[], last:'' };
+function nextBankHook(){
+  if (!HOOK_BAG.bag.length){
+    HOOK_BAG.bag = [...HOOK_BANK];
+    for (let i = HOOK_BAG.bag.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [HOOK_BAG.bag[i], HOOK_BAG.bag[j]] = [HOOK_BAG.bag[j], HOOK_BAG.bag[i]]; }
+    if (HOOK_BAG.bag[HOOK_BAG.bag.length - 1] === HOOK_BAG.last) HOOK_BAG.bag.unshift(HOOK_BAG.bag.pop());
+  }
+  return HOOK_BAG.last = HOOK_BAG.bag.pop();
+}
+
 /* =====================================================================
    4) المستويات
    ===================================================================== */
@@ -266,13 +327,28 @@ const ORB_LEVELS = [
   { count:10, chaosMs:5000, speed:300, flicker:0, tier:1 },
   { count:11, chaosMs:5200, speed:330, flicker:0, tier:1 },
   { count:13, chaosMs:5400, speed:360, flicker:0, tier:1 },
-  { count:15, chaosMs:5600, speed:390, flicker:0, tier:2 },
+  { count:14, chaosMs:5600, speed:390, flicker:0, tier:2 },
   { count:16, chaosMs:5900, speed:420, flicker:0, tier:2 },
-  { count:18, chaosMs:6100, speed:450, flicker:0, tier:2 },
-  { count:20, chaosMs:6300, speed:480, flicker:2, tier:3 },
-  { count:22, chaosMs:6500, speed:510, flicker:3, tier:3 },
-  { count:23, chaosMs:6800, speed:540, flicker:4, tier:3 },
-  { count:25, chaosMs:7000, speed:580, flicker:5, tier:3 }
+  { count:17, chaosMs:6100, speed:450, flicker:0, tier:2 },
+  { count:19, chaosMs:6300, speed:480, flicker:2, tier:3 },
+  { count:21, chaosMs:6500, speed:510, flicker:3, tier:3 },
+  { count:22, chaosMs:6800, speed:540, flicker:4, tier:3 },
+  { count:24, chaosMs:7000, speed:580, flicker:5, tier:3 }
+];
+
+// 🧩 الشبكة: n = حجم الشبكة | lit = عدد المربعات المضيئة | moves = عدد الدورانات/التبديلات | ms = سرعة الحركة
+const GRID_LEVELS = [
+  { n:3, lit:3, moves:5, ms:800, tier:1 }, { n:3, lit:3, moves:5, ms:760, tier:1 }, { n:3, lit:4, moves:6, ms:720, tier:1 },
+  { n:4, lit:4, moves:6, ms:660, tier:2 }, { n:4, lit:5, moves:7, ms:620, tier:2 }, { n:4, lit:5, moves:7, ms:580, tier:2 },
+  { n:5, lit:5, moves:8, ms:520, tier:3 }, { n:5, lit:6, moves:8, ms:480, tier:3 }, { n:5, lit:6, moves:9, ms:440, tier:3 },
+  { n:5, lit:7, moves:9, ms:400, tier:3 }
+];
+// 👁️ الشكل الغريب: n = حجم الشبكة | angle = زاوية ميلان الشكل الغريب (أصغر = أصعب) | searchMs = وقت البحث
+const ODD_LEVELS = [
+  { n:4, angle:32, searchMs:7500, tier:1 }, { n:4, angle:28, searchMs:7500, tier:1 }, { n:5, angle:24, searchMs:7800, tier:1 },
+  { n:5, angle:20, searchMs:8000, tier:2 }, { n:5, angle:17, searchMs:8200, tier:2 }, { n:6, angle:14, searchMs:8400, tier:2 },
+  { n:6, angle:12, searchMs:8600, tier:3 }, { n:6, angle:10, searchMs:8800, tier:3 }, { n:7, angle:8, searchMs:9000, tier:3 },
+  { n:7, angle:7, searchMs:9200, tier:3 }
 ];
 
 /* =====================================================================
@@ -281,7 +357,8 @@ const ORB_LEVELS = [
 const THEMES = {
   cyan:    { p:'#00F5D4', s:'#38BDF8', fill:['#0E2A3F','#16425F','#0A1A2B'], rim:'#08121F', target:'#FFD166', win:'#FFD166', bgGlow:'56,189,248' },
   gold:    { p:'#FFD166', s:'#F59E0B', fill:['#3A2A0A','#6A4B12','#2A1D06'], rim:'#1A1206', target:'#00F5D4', win:'#22E58B', bgGlow:'245,158,11' },
-  crimson: { p:'#FF2E63', s:'#E040FB', fill:['#3A0A1E','#6A1238','#2A0614'], rim:'#1A0610', target:'#FFD166', win:'#FFD166', bgGlow:'224,64,251' }
+  crimson: { p:'#FF2E63', s:'#E040FB', fill:['#3A0A1E','#6A1238','#2A0614'], rim:'#1A0610', target:'#FFD166', win:'#FFD166', bgGlow:'224,64,251' },
+  emerald: { p:'#00FF9C', s:'#22D3EE', fill:['#06301F','#0B5236','#04221A'], rim:'#03140D', target:'#FFD166', win:'#FFD166', bgGlow:'0,255,156' }
 };
 
 /* =====================================================================
@@ -368,8 +445,17 @@ const AUDIO = (() => {
    ===================================================================== */
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const rand = (a, b) => a + Math.random() * (b - a);
-const randInt = n => Math.floor(Math.random() * n);
+// 🎲 مولّد عشوائي بذرة جديدة من crypto لكل فيديو ← لا يتشابه فيديوهان أبداً
+function mulberry32(a){ return function(){ a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+let RNG = Math.random;
+function newSeed(){
+  const a = new Uint32Array(1);
+  try { crypto.getRandomValues(a); } catch(e){ a[0] = (Math.random() * 4294967296) >>> 0; }
+  RNG = mulberry32(a[0]); return a[0];
+}
+const rand = (a, b) => a + RNG() * (b - a);
+const randInt = n => Math.floor(RNG() * n);
 const ease = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2;
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -391,20 +477,26 @@ let mode = 'cups';                 // 'cups' | 'orbs'
 let level = 0;                     // 0..9
 let themeKey = 'cyan';
 let T = THEMES.cyan;
-const hookIdx = { cups:Array(10).fill(0), orbs:Array(10).fill(0) };
+const hookIdx = { cups:Array(10).fill(0), orbs:Array(10).fill(0), grid:Array(10).fill(0), odd:Array(10).fill(0) };
+let hookOverride = null;   // هوك من البنك (في التصدير بالدفعة)
 let busy = false;
 let lastVideo = null;
 
 const S = {
   hook:'', lvText:'', impossible:false, sub:'', q1:'', q2:'', timer:-1, count:'', countAt:0,
   result:'', resultSub:'', resultAt:0, flash:0, dim:0, dimT:0, parts:[], card:'', cardSub:'',
-  cups:[], slotOf:[], nums:[], numRight:-1,
+  cups:[], slotOf:[], nums:[], numRight:-1, stage:'',
+  grid:null, odd:null,
   orbs:[], orbTarget:-1, orbMix:0, orbLabel:0, orbMoving:false, orbSpeedMul:1, orbNums:0, orbWin:false,
   fade:{ hook:{v:0,t:0}, lv:{v:0,t:0}, sub:{v:0,t:0}, q:{v:0,t:0}, res:{v:0,t:0}, card:{v:0,t:0} }
 };
 const fadeTo = (k, t) => { S.fade[k].t = t; };
-const hooksFor = () => (mode === 'cups' ? HOOKS_CUPS : HOOKS_ORBS)[level];
-const currentHook = () => { const h = hooksFor(); return h[hookIdx[mode][level] % h.length]; };
+const hooksFor = () => mode === 'cups' ? HOOKS_CUPS[level] : mode === 'orbs' ? HOOKS_ORBS[level] : mode === 'grid' ? HOOKS_GRID : HOOKS_ODD;
+const currentHook = () => { if (hookOverride) return hookOverride; const h = hooksFor(); return h[hookIdx[mode][level] % h.length]; };
+const levelsOf = m => m === 'cups' ? CUP_LEVELS : m === 'orbs' ? ORB_LEVELS : m === 'grid' ? GRID_LEVELS : ODD_LEVELS;
+const GAME_NAME = { cups:'CUP SHUFFLE 💎', orbs:'ORB CHAOS 🔮', grid:'GRID MEMORY 🧩', odd:'ODD SHAPE 👁️' };
+const GAME_FILE = { cups:'CupShuffle', orbs:'OrbChaos', grid:'GridMemory', odd:'OddShape' };
+const THEME_FILE = { cyan:'CyberCyan', gold:'RoyalGold', crimson:'CrimsonInferno', emerald:'EmeraldMatrix' };
 const tierOf = lvObj => lvObj.tier === 3 ? TEXT.tier3 : lvObj.tier === 2 ? TEXT.tier2 : TEXT.tier1;
 
 /* =====================================================================
@@ -627,13 +719,13 @@ async function runCups(lvIdx){
 
   // البداية السريعة: الأكواب مرفوعة من أول إطار
   S.cups.forEach(c => { c.lift = c.liftT = 1; });
-  S.sub = lv.twoGems ? TEXT.cupsShowCrown : TEXT.cupsShow; fadeTo('sub', 1);
+  S.sub = lv.twoGems ? TEXT.cupsShowCrown : TEXT.cupsShow; fadeTo('sub', 1); S.stage = TEXT.stMemorize;
   AUDIO.pop();
   await sleep(CONFIG.cupShowMs);
   S.cups.forEach(c => c.liftT = 0);
   AUDIO.whoosh(150, 0.2);
   await sleep(300);                                  // الحركة تبدأ عند ~1.2 ثانية
-  fadeTo('sub', 0);
+  fadeTo('sub', 0); S.stage = TEXT.stTrack;
 
   for (let i = 0; i < lv.moves; i++){
     const k = lv.moves > 1 ? i / (lv.moves - 1) : 1;
@@ -654,7 +746,7 @@ async function runCups(lvIdx){
 
   const n = S.slotOf[target] + 1;
   S.cups[target].liftT = 1; S.cups[target].win = true; S.numRight = n - 1;
-  revealFx(S.cups[target].x + L.cupW / 2, L.baseY + L.cupH * 0.5, n);
+  revealFx(S.cups[target].x + L.cupW / 2, L.baseY + L.cupH * 0.5, '#' + n);
   await sleep(650);
   S.cups.forEach(c => c.liftT = 1);
   await sleep(CONFIG.endHoldMs - 650);
@@ -767,12 +859,12 @@ async function runOrbs(lvIdx){
   buildOrbs(lv.count);
   // البداية السريعة: الكرات تتحرك ببطء من أول إطار بينما الهدف مضيء
   setOrbSpeeds(lv.speed * 0.22);
-  S.orbMoving = true;
+  S.orbMoving = true; S.stage = TEXT.stMemorize;
   AUDIO.pop();
   await sleep(CONFIG.orbIntroMs - 350);
   // الهدف يذوب بنفس لون الباقي
   await tween(350, t => { S.orbMix = 1 - t; S.orbLabel = 1 - t; });
-  S.orbMix = 0; S.orbLabel = 0;
+  S.orbMix = 0; S.orbLabel = 0; S.stage = TEXT.stTrack;
 
   // الفوضى: السرعة تتزايد + ومضات إطفاء للمستويات 7-10
   const base = lv.speed;
@@ -808,7 +900,192 @@ async function runOrbs(lvIdx){
 
   const o = S.orbs[S.orbTarget];
   S.orbWin = true;
-  revealFx(o.x, o.y, o.num);
+  revealFx(o.x, o.y, '#' + o.num);
+  await sleep(CONFIG.endHoldMs);
+}
+
+/* =====================================================================
+   13b) لعبة الشبكة 🧩 (Neon Grid Memory)
+   مربعات تضيء 1.5 ثانية ← تنطفئ ← الشبكة تدور وتتبدل صفوفها ← أرقام ← عد 3 ثوانٍ ← كشف
+   ===================================================================== */
+const GA = { cx:W / 2, cy:850, side:560 };
+function buildGrid(lvIdx){
+  const lv = GRID_LEVELS[lvIdx], n = lv.n, tiles = [];
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) tiles.push({ r, c, lit:false, dx:0, dy:0 });
+  const idx = tiles.map((_, i) => i);
+  for (let i = idx.length - 1; i > 0; i--){ const j = randInt(i + 1); [idx[i], idx[j]] = [idx[j], idx[i]]; }
+  idx.slice(0, lv.lit).forEach(i => tiles[i].lit = true);
+  S.grid = { n, tiles, rot:0, flash:0, nums:0, reveal:0, cell:GA.side / n };
+}
+const gridXY = (G, r, c) => ({ x:GA.cx - GA.side / 2 + (c + 0.5) * G.cell, y:GA.cy - GA.side / 2 + (r + 0.5) * G.cell });
+function drawGridScene(now){
+  const G = S.grid; if (!G) return;
+  g.save();
+  g.translate(GA.cx, GA.cy); g.rotate(G.rot); g.translate(-GA.cx, -GA.cy);
+  roundRect(GA.cx - GA.side / 2 - 18, GA.cy - GA.side / 2 - 18, GA.side + 36, GA.side + 36, 34);
+  g.fillStyle = 'rgba(255,255,255,.025)'; g.fill();
+  g.lineWidth = 3; g.strokeStyle = T.p + '99'; g.shadowColor = T.p; g.shadowBlur = 22; g.stroke(); g.shadowBlur = 0;
+  const sz = G.cell * 0.82;
+  G.tiles.forEach(t => {
+    const p = gridXY(G, t.r, t.c), x = p.x + t.dx, y = p.y + t.dy;
+    const on = t.lit ? Math.max(G.flash, G.reveal) : 0;
+    roundRect(x - sz / 2, y - sz / 2, sz, sz, sz * 0.16);
+    g.fillStyle = T.p + '18'; g.fill();
+    if (on > 0.01){
+      g.save(); g.globalAlpha = on; g.fillStyle = G.reveal > 0.01 ? T.win : T.target;
+      g.shadowColor = g.fillStyle; g.shadowBlur = 40; g.fill(); g.restore();
+    }
+    g.lineWidth = 3; g.strokeStyle = T.p + 'AA'; g.stroke();
+  });
+  g.restore();
+  // أرقام ثابتة على الخانات (بعد انتهاء الحركة)
+  if (G.nums > 0.01){
+    g.save(); g.globalAlpha = G.nums;
+    g.font = `900 ${Math.round(G.cell * 0.36)}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (let r = 0; r < G.n; r++) for (let c = 0; c < G.n; c++){
+      const p = gridXY(G, r, c);
+      g.lineWidth = 8; g.lineJoin = 'round'; g.strokeStyle = '#000'; g.strokeText(r * G.n + c + 1, p.x, p.y + 2);
+      g.fillStyle = '#FFFFFF'; g.fillText(r * G.n + c + 1, p.x, p.y + 2);
+    }
+    g.restore();
+  }
+  drawText(S.sub, W/2, GA.cy + GA.side / 2 + 80, { size:58, color:T.p, stroke:10, glow:T.p, alpha:S.fade.sub.v, fit:980 });
+}
+async function gridRotate(dir, ms){
+  const G = S.grid; AUDIO.whoosh(ms, 0.3);
+  await tween(ms, t => { G.rot = dir * ease(t) * Math.PI / 2; });
+  const n = G.n;
+  G.tiles.forEach(t => { const r = t.r, c = t.c; if (dir > 0){ t.r = c; t.c = n - 1 - r; } else { t.r = n - 1 - c; t.c = r; } });
+  G.rot = 0;
+}
+async function gridSwap(isRow, a, b, ms){
+  const G = S.grid; AUDIO.whoosh(ms, 0.26);
+  const A = G.tiles.filter(t => (isRow ? t.r : t.c) === a), B = G.tiles.filter(t => (isRow ? t.r : t.c) === b);
+  const d = (b - a) * G.cell, side = G.cell * 0.3;
+  await tween(ms, t => {
+    const e = ease(t), arc = Math.sin(Math.PI * e) * side;
+    A.forEach(q => { if (isRow){ q.dy = d * e; q.dx = arc; } else { q.dx = d * e; q.dy = -arc; } });
+    B.forEach(q => { if (isRow){ q.dy = -d * e; q.dx = -arc; } else { q.dx = -d * e; q.dy = arc; } });
+  });
+  A.forEach(q => { if (isRow) q.r = b; else q.c = b; q.dx = q.dy = 0; });
+  B.forEach(q => { if (isRow) q.r = a; else q.c = a; q.dx = q.dy = 0; });
+}
+async function runGrid(lvIdx){
+  const lv = GRID_LEVELS[lvIdx];
+  buildGrid(lvIdx); const G = S.grid;
+  // البداية السريعة: المربعات مضيئة من أول إطار
+  G.flash = 1; S.sub = TEXT.gridShow; fadeTo('sub', 1); S.stage = TEXT.stMemorize;
+  AUDIO.pop();
+  await sleep(1500);
+  await tween(220, t => { G.flash = 1 - t; });
+  fadeTo('sub', 0); S.stage = TEXT.stTrack;
+  await sleep(120);
+  for (let i = 0; i < lv.moves; i++){
+    const ms = lerp(lv.ms * 1.1, lv.ms * 0.85, lv.moves > 1 ? i / (lv.moves - 1) : 1);
+    if (G.n >= 4 && RNG() < 0.45){
+      const a = randInt(G.n); let b; do { b = randInt(G.n); } while (b === a);
+      await gridSwap(RNG() < 0.5, a, b, ms);
+    } else await gridRotate(RNG() < 0.5 ? 1 : -1, ms);
+    await sleep(ms * 0.15);
+  }
+  await tween(280, t => { G.nums = t; }); AUDIO.tick(0.12);
+  S.q1 = TEXT.gridQ1; S.q2 = TEXT.gridQ2.replace('{k}', lv.lit);
+  await countdown();
+  const answer = G.tiles.filter(t => t.lit).map(t => t.r * G.n + t.c + 1).sort((a, b) => a - b);
+  G.reveal = 1;
+  revealFx(GA.cx, GA.cy, answer.join(' • '));
+  await sleep(CONFIG.endHoldMs);
+}
+
+/* =====================================================================
+   13c) لعبة الشكل الغريب 👁️ (Odd Shape Hunter — Spot the Glitch)
+   شبكة أشكال متطابقة، واحد منها مائل قليلاً ← بحث ← مسح ليزر 3 ثوانٍ ← تكبير على الإحداثيات
+   ===================================================================== */
+const OA = { cx:W / 2, cy:860, side:540 };
+const SHAPES = {
+  arrow:    'M0 -0.9 L0.62 -0.15 L0.24 -0.15 L0.24 0.85 L-0.24 0.85 L-0.24 -0.15 L-0.62 -0.15 Z',
+  triangle: 'M0 -0.85 L0.8 0.68 L-0.8 0.68 Z',
+  star:     'M0 -0.9 L0.21 -0.29 L0.86 -0.28 L0.34 0.11 L0.53 0.73 L0 0.36 L-0.53 0.73 L-0.34 0.11 L-0.86 -0.28 L-0.21 -0.29 Z',
+  bolt:     'M0.15 -0.9 L-0.55 0.1 L-0.05 0.1 L-0.2 0.9 L0.55 -0.15 L0.05 -0.15 Z',
+  key:      'M-0.55 -0.55 L0.55 -0.55 L0.55 -0.2 L-0.15 -0.2 L-0.15 0.85 L-0.55 0.85 Z'
+};
+const COLS = 'ABCDEFG';
+function buildOdd(lvIdx){
+  const lv = ODD_LEVELS[lvIdx], n = lv.n, cell = OA.side / n;
+  const keys = Object.keys(SHAPES), shape = keys[randInt(keys.length)];
+  // صورة جاهزة للشكل (رسم سريع حتى مع 49 شكلاً)
+  const size = Math.ceil(cell), sp = document.createElement('canvas'); sp.width = sp.height = size;
+  const x = sp.getContext('2d'), path = new Path2D(SHAPES[shape]), sc = size * 0.3;
+  x.translate(size / 2, size / 2); x.scale(sc, sc);
+  x.fillStyle = T.p + '33'; x.fill(path);
+  x.lineWidth = 2.4 / sc * 3; x.strokeStyle = T.p; x.shadowColor = T.p; x.shadowBlur = 12; x.stroke(path);
+  S.odd = { n, cell, shape, sprite:sp, odd:randInt(n * n), angle:(RNG() < 0.5 ? -1 : 1) * lv.angle * Math.PI / 180,
+            zoom:0, scanAt:0 };
+}
+function drawOddScene(now){
+  const O = S.odd; if (!O) return;
+  const left = OA.cx - OA.side / 2, top = OA.cy - OA.side / 2;
+  roundRect(left - 16, top - 16, OA.side + 32, OA.side + 32, 30);
+  g.save(); g.fillStyle = 'rgba(255,255,255,.025)'; g.fill();
+  g.lineWidth = 3; g.strokeStyle = T.p + '88'; g.shadowColor = T.p; g.shadowBlur = 20; g.stroke(); g.restore();
+  // إحداثيات الأعمدة (A B C...) والصفوف (1 2 3...)
+  const hiR = O.zoom > 0.01 ? Math.floor(O.odd / O.n) : -1, hiC = O.zoom > 0.01 ? O.odd % O.n : -1;
+  g.save(); g.font = `900 ${Math.round(Math.min(34, O.cell * 0.42))}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (let i = 0; i < O.n; i++){
+    g.fillStyle = i === hiC ? '#FFD166' : T.p; g.fillText(COLS[i], left + (i + 0.5) * O.cell, top - 40);
+    g.fillStyle = i === hiR ? '#FFD166' : T.p; g.fillText(String(i + 1), left - 44, top + (i + 0.5) * O.cell);
+  }
+  g.restore();
+  // الأشكال
+  const sz = O.sprite.width;
+  for (let k = 0; k < O.n * O.n; k++){
+    const r = Math.floor(k / O.n), c = k % O.n, cx = left + (c + 0.5) * O.cell, cy = top + (r + 0.5) * O.cell;
+    if (k === O.odd){ g.save(); g.translate(cx, cy); g.rotate(O.angle); g.drawImage(O.sprite, -sz / 2, -sz / 2); g.restore(); }
+    else g.drawImage(O.sprite, cx - sz / 2, cy - sz / 2);
+  }
+  // مسح الليزر أثناء العد التنازلي
+  if (S.timer >= 0 && O.zoom < 0.01){
+    const ph = ((now - O.scanAt) / 1000) % 2, k = ph < 1 ? ph : 2 - ph, y = top + k * OA.side;
+    g.save();
+    const gr = g.createLinearGradient(0, y - 60, 0, y + 6);
+    gr.addColorStop(0, '#FF2E6300'); gr.addColorStop(1, '#FF2E6355');
+    g.fillStyle = gr; g.fillRect(left - 16, y - 60, OA.side + 32, 66);
+    g.fillStyle = '#FF2E63'; g.shadowColor = '#FF2E63'; g.shadowBlur = 24; g.fillRect(left - 16, y - 3, OA.side + 32, 6);
+    g.restore();
+  }
+  // التكبير على الشكل الغريب
+  if (O.zoom > 0.01){
+    const r = Math.floor(O.odd / O.n), c = O.odd % O.n, cx = left + (c + 0.5) * O.cell, cy = top + (r + 0.5) * O.cell;
+    const R = O.cell * 1.25 * O.zoom;
+    g.save();
+    g.globalAlpha = O.zoom * 0.55; g.fillStyle = '#000'; g.fillRect(left - 16, top - 16, OA.side + 32, OA.side + 32);
+    g.globalAlpha = 1;
+    g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.fillStyle = '#06080F'; g.fill();
+    g.lineWidth = 8; g.strokeStyle = '#FFD166'; g.shadowColor = '#FFD166'; g.shadowBlur = 36; g.stroke(); g.shadowBlur = 0;
+    g.translate(cx, cy); g.rotate(O.angle); const z = 2.1 * O.zoom; g.drawImage(O.sprite, -sz * z / 2, -sz * z / 2, sz * z, sz * z);
+    g.restore();
+  }
+  drawText(S.sub, W/2, OA.cy + OA.side / 2 + 84, { size:58, color:T.p, stroke:10, glow:T.p, alpha:S.fade.sub.v, fit:980 });
+}
+async function runOdd(lvIdx){
+  const lv = ODD_LEVELS[lvIdx];
+  buildOdd(lvIdx); const O = S.odd;
+  S.sub = TEXT.oddShow; fadeTo('sub', 1); S.stage = TEXT.stSearch;
+  AUDIO.pop();
+  // وقت البحث مع تكات خفيفة لرفع التوتر
+  const t0 = performance.now(); let lastTick = 0;
+  await tween(lv.searchMs, () => {
+    const el = performance.now() - t0;
+    if (el - lastTick > 1000){ lastTick = el; AUDIO.tick(0.06); }
+  });
+  fadeTo('sub', 0);
+  S.q1 = TEXT.oddQ1; S.q2 = TEXT.oddQ2; O.scanAt = performance.now();
+  await countdown();
+  const r = Math.floor(O.odd / O.n), c = O.odd % O.n;
+  const cx = OA.cx - OA.side / 2 + (c + 0.5) * O.cell, cy = OA.cy - OA.side / 2 + (r + 0.5) * O.cell;
+  AUDIO.whoosh(250, 0.3);
+  tween(380, t => { O.zoom = ease(t); });
+  revealFx(cx, cy, COLS[c] + (r + 1));
   await sleep(CONFIG.endHoldMs);
 }
 
@@ -816,6 +1093,7 @@ async function runOrbs(lvIdx){
    14) العد التنازلي (3 ثوانٍ + نبض قلب) والكشف
    ===================================================================== */
 async function countdown(){
+  S.stage = TEXT.stAnswer;
   S.timer = 1; fadeTo('q', 1);
   const total = CONFIG.countdownMs;
   let last = 99;
@@ -830,6 +1108,7 @@ async function countdown(){
   S.count = ''; S.timer = -1; fadeTo('q', 0);
 }
 function revealFx(x, y, n){
+  S.stage = TEXT.stReveal;
   AUDIO.reveal();
   S.flash = 0.45;
   burst(x, y);
@@ -886,7 +1165,8 @@ function draw(now){
   pill(S.lvText, W/2, LAY.lvY, S.impossible ? '#FF2E63' : T.p, F.lv.v, { size:38, h:72 });
 
   // ---- اللعبة ----
-  if (mode === 'cups') drawCupsScene(); else drawOrbsScene(now);
+  if (mode === 'cups') drawCupsScene(); else if (mode === 'orbs') drawOrbsScene(now);
+  else if (mode === 'grid') drawGridScene(now); else drawOddScene(now);
   if (S.dim > 0.01){ g.save(); g.globalAlpha = S.dim; g.fillStyle = '#000'; g.fillRect(0, LAY.arena.y - 40, W, LAY.arena.h + 80); g.restore(); }
 
   // ---- السؤال + شريط العد + الرقم ----
@@ -967,46 +1247,56 @@ function resetScene(){
   S.sub = ''; S.q1 = ''; S.q2 = ''; S.timer = -1; S.count = '';
   S.result = ''; S.resultSub = ''; S.parts = []; S.flash = 0; S.dim = 0; S.dimT = 0;
   S.cups = []; S.nums = []; S.orbs = []; S.orbMoving = false; S.orbNums = 0; S.orbLabel = 0; S.orbWin = false;
+  S.grid = null; S.odd = null; S.stage = '';
   ['sub', 'q', 'res'].forEach(k => { fadeTo(k, 0); S.fade[k].v = 0; });
 }
 function setHeader(lvIdx, label){
   level = lvIdx;
-  const lvObj = (mode === 'cups' ? CUP_LEVELS : ORB_LEVELS)[lvIdx];
+  const lvObj = levelsOf(mode)[lvIdx];
   S.hook = currentHook();
   S.lvText = `${label || 'LEVEL ' + (lvIdx + 1)} • ${tierOf(lvObj)}`;
   S.impossible = lvObj.tier === 3;
   fadeTo('hook', 1); fadeTo('lv', 1); S.fade.hook.v = 1; S.fade.lv.v = 1;
 }
+// يجهز المشهد الثابت للعبة (قبل البدء / خلف بطاقات الانتقال)
+function prepScene(game, lv){
+  mode = game;
+  if (game === 'cups') buildCups(CUP_LEVELS[lv].cups);
+  else if (game === 'orbs'){ buildOrbs(ORB_LEVELS[lv].count); S.orbMix = 0; S.orbLabel = 0; }
+  else if (game === 'grid'){ buildGrid(lv); }
+  else buildOdd(lv);
+}
+function runGame(lv){
+  return mode === 'cups' ? runCups(lv) : mode === 'orbs' ? runOrbs(lv) : mode === 'grid' ? runGrid(lv) : runOdd(lv);
+}
 function idleScene(){
-  resetScene(); setHeader(level);
-  if (mode === 'cups'){ buildCups(CUP_LEVELS[level].cups); }
-  else { buildOrbs(ORB_LEVELS[level].count); S.orbMix = 0; S.orbLabel = 0; }
+  resetScene(); setHeader(level); prepScene(mode, level);
 }
 async function playLevel(lvIdx){
   resetScene(); setHeader(lvIdx);
-  if (mode === 'cups') await runCups(lvIdx); else await runOrbs(lvIdx);
+  await runGame(lvIdx);
 }
-// يشغّل قائمة مستويات متصلة: [{ game:'cups'|'orbs', lv:0..9 }, ...]
-async function playSequence(list, total){
+// يشغّل قائمة مستويات متصلة: [{ game, lv }, ...] — useBank: هوك جديد من البنك لكل جولة
+async function playSequence(list, total, useBank = false){
   for (let k = 0; k < list.length; k++){
     const { game, lv } = list[k];
-    const label = total > 10 ? `LEVEL ${k + 1}/${total}` : `LEVEL ${lv + 1}`;
+    const label = total > 10 ? `ROUND ${k + 1}/${total}` : `LEVEL ${lv + 1}`;
     LAND.idx = k;
+    if (useBank) hookOverride = nextBankHook();
     if (k > 0){
-      // بطاقة الانتقال: عند تغيير اللعبة تظهر بطاقة اللعبة، وإلا "LEVEL N"
+      // بطاقة الانتقال: عند تغيير اللعبة يظهر اسم اللعبة، وإلا رقم الجولة
       const switching = game !== mode;
-      S.card = switching ? TEXT.longOrbCard : `LEVEL ${k + 1}`;
-      S.cardSub = switching ? TEXT.longOrbSub : tierOf((game === 'cups' ? CUP_LEVELS : ORB_LEVELS)[lv]);
+      S.card = switching ? GAME_NAME[game] : (total > 10 ? `ROUND ${k + 1}` : `LEVEL ${k + 1}`);
+      S.cardSub = total > 10 ? `LEVEL ${lv + 1} • ${tierOf(levelsOf(game)[lv])}` : tierOf(levelsOf(game)[lv]);
       fadeTo('card', 1); AUDIO.whoosh(300, 0.35);
-      await sleep(switching ? 900 : CONFIG.levelCardMs * 0.55);
-      mode = game;
-      resetScene(); setHeader(lv, label);
-      if (mode === 'cups') buildCups(CUP_LEVELS[lv].cups);
-      await sleep(switching ? 700 : CONFIG.levelCardMs * 0.45);
+      await sleep(switching ? 800 : CONFIG.levelCardMs * 0.55);
+      resetScene(); mode = game; setHeader(lv, label); prepScene(game, lv);
+      await sleep(switching ? 600 : CONFIG.levelCardMs * 0.45);
       fadeTo('card', 0);
       await sleep(120);
-    } else { mode = game; resetScene(); setHeader(lv, label); }
-    if (mode === 'cups') await runCups(lv); else { resetScene(); setHeader(lv, label); await runOrbs(lv); }
+    }
+    resetScene(); mode = game; setHeader(lv, label);
+    await runGame(lv);
   }
   S.card = TEXT.finalTitle;
   S.cardSub = total > 10 ? TEXT.longFinalSub : TEXT.finalSub;
@@ -1017,16 +1307,19 @@ async function playAll(){
   const list = []; for (let i = 0; i < 10; i++) list.push({ game:mode, lv:i });
   await playSequence(list, 10);
 }
-async function playLong(){
-  // مقدمة قصيرة ثم 10 أكواب + 10 كرات
+// خطة الفيديو الطويل: 20 جولة — إما تدوير الألعاب الأربع، أو لعبة واحدة — والمستوى يصعد كل جولتين
+const GAME_KEYS = ['cups', 'orbs', 'grid', 'odd'];
+function longPlan(mixGames, lockGame){
+  const list = [];
+  for (let k = 0; k < 20; k++) list.push({ game:mixGames ? GAME_KEYS[k % 4] : lockGame, lv:Math.floor(k / 2) });
+  return list;
+}
+async function playLong(plan){
   S.card = TEXT.longIntro; S.cardSub = TEXT.longIntroSub; fadeTo('card', 1); S.fade.card.v = 1;
   AUDIO.pop();
   await sleep(1300);
   fadeTo('card', 0);
-  const list = [];
-  for (let i = 0; i < 10; i++) list.push({ game:'cups', lv:i });
-  for (let i = 0; i < 10; i++) list.push({ game:'orbs', lv:i });
-  await playSequence(list, 20);
+  await playSequence(plan, 20, true);
 }
 
 /* =====================================================================
@@ -1067,9 +1360,9 @@ function drawLand(now){
   // ---- اليسار: الاسم + المستوى + شريط التقدم ----
   landText(x, TEXT.longBrand, lc, 170, 64, '#FFD166', { stroke:10, glow:'#FFD166' });
   landText(x, CONFIG.watermark, lc, 235, 30, 'rgba(255,255,255,.6)');
-  const game = mode === 'cups' ? 'CUP SHUFFLE 💎' : 'ORB CHAOS 🔮';
+  const game = GAME_NAME[mode];
   landText(x, game, lc, 400, 44, T.p, { stroke:8, glow:T.p });
-  landText(x, `LEVEL ${LAND.idx + 1}`, lc, 520, 120, '#FFFFFF', { stroke:14, glow:T.p, blur:34 });
+  landText(x, `ROUND ${LAND.idx + 1}`, lc, 520, 110, '#FFFFFF', { stroke:14, glow:T.p, blur:34 });
   landText(x, `OF ${LAND.total}`, lc, 610, 44, 'rgba(255,255,255,.7)');
   // مربعات التقدم
   const n = LAND.total, cell = 22, gap = 6, rowW = 10 * (cell + gap) - gap, sx = lc - rowW / 2;
@@ -1078,7 +1371,15 @@ function drawLand(now){
     x.fillStyle = i < LAND.idx ? T.p : i === LAND.idx ? '#FFD166' : 'rgba(255,255,255,.12)';
     x.fillRect(bx, by, cell, cell);
   }
-  // ---- اليمين: العد التنازلي أو دعوة التعليق ----
+  // ---- اليمين: مؤشر المرحلة + العد التنازلي أو دعوة التعليق ----
+  if (S.stage){
+    x.save(); const sw = 420, sh = 76, sx2 = rc - sw / 2, sy2 = 150;
+    x.beginPath(); x.moveTo(sx2 + 38, sy2); x.arcTo(sx2 + sw, sy2, sx2 + sw, sy2 + sh, 38); x.arcTo(sx2 + sw, sy2 + sh, sx2, sy2 + sh, 38);
+    x.arcTo(sx2, sy2 + sh, sx2, sy2, 38); x.arcTo(sx2, sy2, sx2 + sw, sy2, 38); x.closePath();
+    x.fillStyle = 'rgba(255,255,255,.06)'; x.fill(); x.lineWidth = 3; x.strokeStyle = T.p; x.shadowColor = T.p; x.shadowBlur = 18; x.stroke();
+    x.restore();
+    landText(x, S.stage, rc, sy2 + sh / 2 + 2, 38, T.p);
+  }
   if (S.count){
     const pop = 1 + 0.3 * Math.max(0, 1 - (now - S.countAt) / 260);
     x.save(); x.translate(rc, 470); x.scale(pop, pop);
@@ -1419,13 +1720,15 @@ async function exportVideo(kind, opts = {}){
   showPanel(false);
   const startLevel = level, startMode = mode;
   resetScene();
+  newSeed();                                   // 🎲 بذرة جديدة لكل فيديو
+  const plan = long ? longPlan(opts.mixGames !== false, opts.lockGame || mode) : null;
   if (long){
     LAND.on = true; LAND.idx = 0; LAND.total = 20; LAND.cv.style.display = 'block';
-    mode = 'cups'; setHeader(0, 'LEVEL 1/20'); buildCups(CUP_LEVELS[0].cups);
+    if (!B) hookOverride = null;
+    mode = plan[0].game; setHeader(0, 'ROUND 1/20'); prepScene(plan[0].game, 0);
     drawLand(performance.now());
   } else {
-    setHeader(all ? 0 : level);
-    if (mode === 'cups') buildCups(CUP_LEVELS[all ? 0 : level].cups);
+    setHeader(all ? 0 : level); prepScene(mode, all ? 0 : level);
   }
   const t0 = performance.now();
   $('rec').classList.add('on');
@@ -1435,7 +1738,8 @@ async function exportVideo(kind, opts = {}){
   }, 250);
 
   await rec.start();
-  if (long) await playLong(); else if (all) await playAll(); else await playLevel(level);
+  if (long) await playLong(plan); else if (all) await playAll(); else await playLevel(level);
+  if (long && !B) hookOverride = null;
   $('rec').classList.remove('on'); clearInterval(timer);
   toast(TEXT.building);
   const out = await rec.stop();
@@ -1443,14 +1747,14 @@ async function exportVideo(kind, opts = {}){
   LAND.on = false; if (LAND.cv) LAND.cv.style.display = 'none';
   S.card = ''; fadeTo('card', 0); S.fade.card.v = 0;
   if (!B) busy = false;
-  const modeName = mode === 'cups' ? 'CupShuffle' : 'OrbChaos';
+  const modeName = GAME_FILE[mode];
   const lvName = 'Level' + (level + 1);
   mode = startMode; level = startLevel;
   if (!out){ if (B) return false; idleScene(); showPanel(true); alert('Export failed — please try again.'); return false; }
 
   const num = B ? `_${String(B.i + 1).padStart(2, '0')}` : '';
   const stamp = B ? '_' + new Date().toISOString().slice(5, 16).replace(/[-T:]/g, '') : '';
-  const name = long ? `${CONFIG.filePrefix}_LongVideo_20Levels_16x9${num}${stamp}.${out.ext}`
+  const name = (B && B.name) ? `${B.name}.${out.ext}` : long ? `${CONFIG.filePrefix}_LongVideo_20Rounds_16x9${num}${stamp}.${out.ext}`
              : `${CONFIG.filePrefix}_${modeName}_${all ? 'All10Levels' : lvName}${num}${stamp}.${out.ext}`;
   lastVideo = { blob:out.blob, name, type:out.type };
   downloadVideo();
@@ -1467,19 +1771,26 @@ async function exportVideo(kind, opts = {}){
    21b) 📦 التصدير بالدفعة — كبسة وحدة، كل فيديو ينزل لوحده
    ===================================================================== */
 const BATCH = { type:'shorts', count:10, mix:true, running:false, stop:false };
-const THEME_KEYS = ['cyan', 'gold', 'crimson'];
+const THEME_KEYS = ['cyan', 'gold', 'crimson', 'emerald'];
 function batchEstimate(){
   // تقدير المدة: Short حوالي 15 ثانية، والطويل حوالي 5 دقائق (التسجيل يتم بالوقت الحقيقي)
-  const sec = BATCH.type === 'shorts' ? BATCH.count * 17 : BATCH.count * 300;
-  return sec < 120 ? `~${Math.round(sec)} sec` : `~${Math.round(sec / 60)} min`;
+  const sec = BATCH.type === 'shorts' ? BATCH.count * 16 : BATCH.count * 300;
+  return sec < 120 ? `~${Math.round(sec)} sec` : sec < 5400 ? `~${Math.round(sec / 60)} min` : `~${(sec / 3600).toFixed(1)} h`;
 }
 function renderBatchUI(){
   document.querySelectorAll('#batchType button').forEach(b => b.classList.toggle('on', b.dataset.v === BATCH.type));
-  document.querySelectorAll('#batchCount button').forEach(b => b.classList.toggle('on', +b.dataset.v === BATCH.count));
+  const preset = [5, 10, 20, 50].includes(BATCH.count) && !$('batchCustom').value;
+  document.querySelectorAll('#batchCount button').forEach(b => b.classList.toggle('on', preset && +b.dataset.v === BATCH.count));
+  $('batchCustom').classList.toggle('on', !preset);
   $('batchMix').classList.toggle('on', BATCH.mix);
-  $('batchMix').textContent = BATCH.mix ? '🔀 MIX GAMES + THEMES: ON' : '🔀 MIX GAMES + THEMES: OFF';
+  $('batchMix').textContent = BATCH.mix ? '🔀 MIX ALL GAMES + THEMES: ON' : `🔒 LOCK GAME (${GAME_FILE[mode]}) • THEMES ROTATE`;
   const what = BATCH.type === 'shorts' ? 'SHORTS' : 'LONG 16:9';
   $('batchBtn').textContent = `📦 START: ${BATCH.count} ${what} (${batchEstimate()})`;
+}
+function setProgress(i, n){
+  $('prog').style.display = 'block';
+  $('progT').textContent = i < n ? `Rendering video ${i + 1} of ${n}...` : `✅ ${n} of ${n} done`;
+  $('progBar').firstElementChild.style.width = (100 * i / n) + '%';
 }
 async function runBatch(){
   if (busy) return;
@@ -1488,39 +1799,48 @@ async function runBatch(){
   let wake = null;
   try { if (navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch(e){}
   $('stopBtn').style.display = 'block'; $('stopBtn').textContent = '⏹ STOP AFTER THIS VIDEO';
-  const keep = { mode, level, theme:themeKey };
+  const keep = { mode, level, theme:themeKey }, n = BATCH.count;
   let done = 0;
-  for (let i = 0; i < BATCH.count && !BATCH.stop; i++){
-    // كل فيديو مختلف: هوكات عشوائية + (عند المزج) لعبة وثيم مختلفين
-    ['cups', 'orbs'].forEach(m => hookIdx[m] = hookIdx[m].map(() => randInt(3)));
-    if (BATCH.mix) applyTheme(THEME_KEYS[i % 3]);
+  for (let i = 0; i < n && !BATCH.stop; i++){
+    setProgress(i, n);
+    // 🔀 كل فيديو مختلف: لعبة/ثيم/مستوى يتبدلون + هوك جديد من البنك + بذرة عشوائية جديدة
+    const game = BATCH.mix ? GAME_KEYS[i % 4] : keep.mode;
+    const theme = BATCH.mix ? THEME_KEYS[(i + Math.floor(i / 4)) % 4] : THEME_KEYS[i % 4];
+    applyTheme(theme);
+    const num = String(i + 1).padStart(2, '0');
     let ok;
     if (BATCH.type === 'shorts'){
-      mode = BATCH.mix ? (i % 2 ? 'orbs' : 'cups') : keep.mode;
-      level = BATCH.mix ? Math.floor(i / 2) % 10 : i % 10;
-      resetScene(); setHeader(level);
-      if (mode === 'cups') buildCups(CUP_LEVELS[level].cups);
-      ok = await exportVideo('one', { batch:{ i, n:BATCH.count } });
+      const lv = BATCH.mix ? Math.floor(i / 4) % 10 : i % 10;
+      hookOverride = nextBankHook();
+      mode = game; level = lv;
+      resetScene(); setHeader(lv); prepScene(game, lv);
+      const name = `${CONFIG.filePrefix}_Batch_${num}_${GAME_FILE[game]}_${THEME_FILE[theme]}_Lvl${lv + 1}`;
+      ok = await exportVideo('one', { batch:{ i, n, name } });
     } else {
-      ok = await exportVideo('long', { batch:{ i, n:BATCH.count } });
+      const name = `${CONFIG.filePrefix}_Batch_${num}_Marathon20_${BATCH.mix ? 'AllGames' : GAME_FILE[keep.mode]}_${THEME_FILE[theme]}_16x9`;
+      ok = await exportVideo('long', { batch:{ i, n, name }, mixGames:BATCH.mix, lockGame:keep.mode });
     }
     if (!ok) break;
     done++;
-    toast(`✅ ${done}/${BATCH.count}`);
-    await sleep(900);   // فاصل صغير ليكتمل تنزيل الملف
+    lastVideo = null;            // 🧹 تحرير الذاكرة فوراً بعد التنزيل
+    setProgress(done, n);
+    await sleep(900);            // فاصل صغير ليكتمل تنزيل الملف
   }
   try { wake && wake.release(); } catch(e){}
+  hookOverride = null; RNG = Math.random;
   $('stopBtn').style.display = 'none';
+  setTimeout(() => { $('prog').style.display = 'none'; }, 4000);
   BATCH.running = false; busy = false;
   mode = keep.mode; level = keep.level; applyTheme(keep.theme);
   renderUI(); renderBatchUI(); idleScene(); showPanel(true);
+  $('afterRow').style.display = 'none';
   toast(`📦 ${done} VIDEOS SAVED`);
 }
 function downloadVideo(){
   if (!lastVideo) return;
   const url = URL.createObjectURL(lastVideo.blob), a = document.createElement('a');
   a.href = url; a.download = lastVideo.name; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 90000);
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 function canShareFile(){
   if (!lastVideo || !navigator.canShare) return false;
@@ -1553,7 +1873,7 @@ function renderUI(){
   }
 }
 document.querySelectorAll('#modeSeg button').forEach(b => b.onclick = () => {
-  if (busy) return; mode = b.dataset.v; renderUI(); idleScene();
+  if (busy) return; mode = b.dataset.v; renderUI(); renderBatchUI(); idleScene();
 });
 document.querySelectorAll('#themeSeg button').forEach(b => b.onclick = () => {
   if (busy) return; applyTheme(b.dataset.v); renderUI();
@@ -1572,7 +1892,12 @@ $('exportBtn').onclick = () => exportVideo('one');
 $('exportAllBtn').onclick = () => exportVideo('all');
 $('exportLongBtn').onclick = () => exportVideo('long');
 document.querySelectorAll('#batchType button').forEach(b => b.onclick = () => { if (!busy){ BATCH.type = b.dataset.v; renderBatchUI(); } });
-document.querySelectorAll('#batchCount button').forEach(b => b.onclick = () => { if (!busy){ BATCH.count = +b.dataset.v; renderBatchUI(); } });
+document.querySelectorAll('#batchCount button').forEach(b => b.onclick = () => { if (!busy){ BATCH.count = +b.dataset.v; $('batchCustom').value = ''; renderBatchUI(); } });
+$('batchCustom').oninput = () => {
+  if (busy) return;
+  const v = parseInt($('batchCustom').value, 10);
+  if (v >= 1){ BATCH.count = Math.min(100, v); renderBatchUI(); }
+};
 $('batchMix').onclick = () => { if (!busy){ BATCH.mix = !BATCH.mix; renderBatchUI(); } };
 $('batchBtn').onclick = runBatch;
 $('stopBtn').onclick = () => { BATCH.stop = true; $('stopBtn').textContent = '⏳ STOPPING...'; };
