@@ -165,7 +165,11 @@ body{display:flex;align-items:center;justify-content:center}
           <button data-v="50">50</button>
           <input id="batchCustom" type="number" min="1" max="100" placeholder="#" inputmode="numeric">
         </div>
-        <button class="btn" id="batchMix">🔀 MIX ALL GAMES + THEMES: ON</button>
+        <div class="seg" id="batchLevel">
+          <button data-v="one">🎯 ONLY SELECTED LEVEL</button>
+          <button data-v="all">📈 LEVELS 1 → 10</button>
+        </div>
+        <button class="btn" id="batchMix">🔀 MIX ALL GAMES + THEMES: OFF</button>
         <button class="btn all" id="batchBtn">📦 START BATCH</button>
         <div class="row" id="afterRow" style="display:none">
           <button class="btn gold" id="dlBtn">⬇ DOWNLOAD AGAIN</button>
@@ -1309,9 +1313,9 @@ async function playAll(){
 }
 // خطة الفيديو الطويل: 20 جولة — إما تدوير الألعاب الأربع، أو لعبة واحدة — والمستوى يصعد كل جولتين
 const GAME_KEYS = ['cups', 'orbs', 'grid', 'odd'];
-function longPlan(mixGames, lockGame){
+function longPlan(mixGames, lockGame, fixedLevel = null){
   const list = [];
-  for (let k = 0; k < 20; k++) list.push({ game:mixGames ? GAME_KEYS[k % 4] : lockGame, lv:Math.floor(k / 2) });
+  for (let k = 0; k < 20; k++) list.push({ game:mixGames ? GAME_KEYS[k % 4] : lockGame, lv:fixedLevel ?? Math.floor(k / 2) });
   return list;
 }
 async function playLong(plan){
@@ -1721,11 +1725,11 @@ async function exportVideo(kind, opts = {}){
   const startLevel = level, startMode = mode;
   resetScene();
   newSeed();                                   // 🎲 بذرة جديدة لكل فيديو
-  const plan = long ? longPlan(opts.mixGames !== false, opts.lockGame || mode) : null;
+  const plan = long ? longPlan(opts.mixGames !== false, opts.lockGame || mode, opts.fixedLevel ?? null) : null;
   if (long){
     LAND.on = true; LAND.idx = 0; LAND.total = 20; LAND.cv.style.display = 'block';
     if (!B) hookOverride = null;
-    mode = plan[0].game; setHeader(0, 'ROUND 1/20'); prepScene(plan[0].game, 0);
+    mode = plan[0].game; setHeader(plan[0].lv, 'ROUND 1/20'); prepScene(plan[0].game, plan[0].lv);
     drawLand(performance.now());
   } else {
     setHeader(all ? 0 : level); prepScene(mode, all ? 0 : level);
@@ -1770,7 +1774,8 @@ async function exportVideo(kind, opts = {}){
 /* =====================================================================
    21b) 📦 التصدير بالدفعة — كبسة وحدة، كل فيديو ينزل لوحده
    ===================================================================== */
-const BATCH = { type:'shorts', count:10, mix:true, running:false, stop:false };
+// mix=false: اللعبة واللون المختارين فقط | levelScope 'one': كل الفيديوهات من المستوى المختار
+const BATCH = { type:'shorts', count:10, mix:false, levelScope:'one', running:false, stop:false };
 const THEME_KEYS = ['cyan', 'gold', 'crimson', 'emerald'];
 function batchEstimate(){
   // تقدير المدة: Short حوالي 15 ثانية، والطويل حوالي 5 دقائق (التسجيل يتم بالوقت الحقيقي)
@@ -1783,7 +1788,10 @@ function renderBatchUI(){
   document.querySelectorAll('#batchCount button').forEach(b => b.classList.toggle('on', preset && +b.dataset.v === BATCH.count));
   $('batchCustom').classList.toggle('on', !preset);
   $('batchMix').classList.toggle('on', BATCH.mix);
-  $('batchMix').textContent = BATCH.mix ? '🔀 MIX ALL GAMES + THEMES: ON' : `🔒 LOCK GAME (${GAME_FILE[mode]}) • THEMES ROTATE`;
+  $('batchMix').textContent = BATCH.mix ? '🔀 MIX ALL GAMES + THEMES: ON'
+                                        : `🔒 ${GAME_FILE[mode]} • ${THEME_FILE[themeKey]} ONLY`;
+  document.querySelectorAll('#batchLevel button').forEach(b => b.classList.toggle('on', b.dataset.v === BATCH.levelScope));
+  document.querySelector('#batchLevel button[data-v="one"]').textContent = `🎯 ONLY LEVEL ${level + 1}`;
   const what = BATCH.type === 'shorts' ? 'SHORTS' : 'LONG 16:9';
   $('batchBtn').textContent = `📦 START: ${BATCH.count} ${what} (${batchEstimate()})`;
 }
@@ -1804,21 +1812,24 @@ async function runBatch(){
   for (let i = 0; i < n && !BATCH.stop; i++){
     setProgress(i, n);
     // 🔀 كل فيديو مختلف: لعبة/ثيم/مستوى يتبدلون + هوك جديد من البنك + بذرة عشوائية جديدة
+    // MIX مطفأ = اللعبة واللون اللي اخترتهم بالضبط | MIX مشغّل = تدوير الألعاب الأربع والألوان
     const game = BATCH.mix ? GAME_KEYS[i % 4] : keep.mode;
-    const theme = BATCH.mix ? THEME_KEYS[(i + Math.floor(i / 4)) % 4] : THEME_KEYS[i % 4];
+    const theme = BATCH.mix ? THEME_KEYS[(i + Math.floor(i / 4)) % 4] : keep.theme;
     applyTheme(theme);
     const num = String(i + 1).padStart(2, '0');
     let ok;
     if (BATCH.type === 'shorts'){
-      const lv = BATCH.mix ? Math.floor(i / 4) % 10 : i % 10;
+      // 🎯 المستوى المختار فقط، أو 📈 تصاعدي من 1 إلى 10
+      const lv = BATCH.levelScope === 'one' ? keep.level : (BATCH.mix ? Math.floor(i / 4) % 10 : i % 10);
       hookOverride = nextBankHook();
       mode = game; level = lv;
       resetScene(); setHeader(lv); prepScene(game, lv);
       const name = `${CONFIG.filePrefix}_Batch_${num}_${GAME_FILE[game]}_${THEME_FILE[theme]}_Lvl${lv + 1}`;
       ok = await exportVideo('one', { batch:{ i, n, name } });
     } else {
-      const name = `${CONFIG.filePrefix}_Batch_${num}_Marathon20_${BATCH.mix ? 'AllGames' : GAME_FILE[keep.mode]}_${THEME_FILE[theme]}_16x9`;
-      ok = await exportVideo('long', { batch:{ i, n, name }, mixGames:BATCH.mix, lockGame:keep.mode });
+      const name = `${CONFIG.filePrefix}_Batch_${num}_Marathon20_${BATCH.mix ? 'AllGames' : GAME_FILE[keep.mode]}_${THEME_FILE[theme]}${BATCH.levelScope === 'one' ? '_Lvl' + (keep.level + 1) : ''}_16x9`;
+      ok = await exportVideo('long', { batch:{ i, n, name }, mixGames:BATCH.mix, lockGame:keep.mode,
+                                       fixedLevel:BATCH.levelScope === 'one' ? keep.level : null });
     }
     if (!ok) break;
     done++;
@@ -1868,7 +1879,7 @@ function renderUI(){
   for (let i = 0; i < 10; i++){
     const b = document.createElement('button');
     b.className = 'lv' + (i === level ? ' on' : ''); b.textContent = i + 1;
-    b.onclick = () => { if (busy) return; level = i; renderUI(); idleScene(); };
+    b.onclick = () => { if (busy) return; level = i; renderUI(); renderBatchUI(); idleScene(); };
     grid.appendChild(b);
   }
 }
@@ -1876,7 +1887,7 @@ document.querySelectorAll('#modeSeg button').forEach(b => b.onclick = () => {
   if (busy) return; mode = b.dataset.v; renderUI(); renderBatchUI(); idleScene();
 });
 document.querySelectorAll('#themeSeg button').forEach(b => b.onclick = () => {
-  if (busy) return; applyTheme(b.dataset.v); renderUI();
+  if (busy) return; applyTheme(b.dataset.v); renderUI(); renderBatchUI();
 });
 $('hookBtn').onclick = () => {
   hookIdx[mode][level] = (hookIdx[mode][level] + 1) % hooksFor().length;
@@ -1899,6 +1910,7 @@ $('batchCustom').oninput = () => {
   if (v >= 1){ BATCH.count = Math.min(100, v); renderBatchUI(); }
 };
 $('batchMix').onclick = () => { if (!busy){ BATCH.mix = !BATCH.mix; renderBatchUI(); } };
+document.querySelectorAll('#batchLevel button').forEach(b => b.onclick = () => { if (!busy){ BATCH.levelScope = b.dataset.v; renderBatchUI(); } });
 $('batchBtn').onclick = runBatch;
 $('stopBtn').onclick = () => { BATCH.stop = true; $('stopBtn').textContent = '⏳ STOPPING...'; };
 $('dlBtn').onclick = downloadVideo;
